@@ -33,10 +33,11 @@ jobs:
           # Create a build directory for GitHub Pages
           mkdir -p _site
           
-          # Copy documentation files
+          # Copy documentation files (including hidden files)
           cp -r docs/* _site/ || true
+          cp docs/.nojekyll _site/.nojekyll || true
           
-          # Copy CNAME file for custom domain
+          # Ensure CNAME file for custom domain
           cp docs/CNAME _site/CNAME
           
           # Create a basic index.html if none exists
