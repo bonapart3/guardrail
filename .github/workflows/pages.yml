@@ -1,0 +1,191 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Allow only one concurrent deployment, skipping runs queued between the run in-progress and latest queued.
+# However, do NOT cancel in-progress runs as we want to allow these production deployments to complete.
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  # Build job
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      
+      - name: Setup Pages
+        uses: actions/configure-pages@v4
+      
+      - name: Build documentation site
+        run: |
+          # Create a build directory for GitHub Pages
+          mkdir -p _site
+          
+          # Copy documentation files
+          cp -r docs/* _site/ || true
+          
+          # Copy CNAME file for custom domain
+          cp docs/CNAME _site/CNAME
+          
+          # Create a basic index.html if none exists
+          if [ ! -f _site/index.html ]; then
+            cat > _site/index.html <<'EOF'
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+              <meta charset="UTF-8">
+              <meta name="viewport" content="width=device-width, initial-scale=1.0">
+              <title>GuardRail Documentation - veridicus.io</title>
+              <style>
+                  * {
+                      margin: 0;
+                      padding: 0;
+                      box-sizing: border-box;
+                  }
+                  body {
+                      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+                      line-height: 1.6;
+                      color: #333;
+                      max-width: 1200px;
+                      margin: 0 auto;
+                      padding: 20px;
+                      background: #f5f5f5;
+                  }
+                  header {
+                      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                      color: white;
+                      padding: 40px 20px;
+                      border-radius: 10px;
+                      margin-bottom: 30px;
+                      box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+                  }
+                  h1 {
+                      font-size: 2.5em;
+                      margin-bottom: 10px;
+                  }
+                  .subtitle {
+                      font-size: 1.2em;
+                      opacity: 0.9;
+                  }
+                  .content {
+                      background: white;
+                      padding: 30px;
+                      border-radius: 10px;
+                      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+                      margin-bottom: 20px;
+                  }
+                  .docs-list {
+                      list-style: none;
+                  }
+                  .docs-list li {
+                      margin: 15px 0;
+                      padding: 15px;
+                      background: #f8f9fa;
+                      border-radius: 5px;
+                      border-left: 4px solid #667eea;
+                  }
+                  .docs-list a {
+                      color: #667eea;
+                      text-decoration: none;
+                      font-weight: 600;
+                      font-size: 1.1em;
+                  }
+                  .docs-list a:hover {
+                      color: #764ba2;
+                  }
+                  .docs-list p {
+                      margin-top: 5px;
+                      color: #666;
+                  }
+                  footer {
+                      text-align: center;
+                      padding: 20px;
+                      color: #666;
+                      margin-top: 40px;
+                  }
+              </style>
+          </head>
+          <body>
+              <header>
+                  <h1>🛡️ GuardRail</h1>
+                  <p class="subtitle">Risk and Control Layer for AI/Automated Crypto Money Movement</p>
+              </header>
+              
+              <div class="content">
+                  <h2>Documentation</h2>
+                  <p>Welcome to GuardRail documentation. Explore our comprehensive guides below:</p>
+                  
+                  <ul class="docs-list">
+                      <li>
+                          <a href="PLAN.md">📋 Project Plan</a>
+                          <p>Requirements, design decisions, and project roadmap</p>
+                      </li>
+                      <li>
+                          <a href="ARCHITECTURE.md">🏗️ Architecture</a>
+                          <p>System architecture, components, and technical design</p>
+                      </li>
+                      <li>
+                          <a href="DEPLOYMENT.md">🚀 Deployment Guide</a>
+                          <p>How to deploy and configure GuardRail</p>
+                      </li>
+                      <li>
+                          <a href="TODO.md">✅ TODO & Roadmap</a>
+                          <p>Current tasks and future plans</p>
+                      </li>
+                      <li>
+                          <a href="PROGRESS.md">📊 Progress Tracking</a>
+                          <p>Development progress and milestones</p>
+                      </li>
+                  </ul>
+              </div>
+              
+              <div class="content">
+                  <h2>Quick Links</h2>
+                  <ul class="docs-list">
+                      <li>
+                          <a href="https://github.com/bonapart3/guardrail">GitHub Repository</a>
+                          <p>View source code and contribute</p>
+                      </li>
+                  </ul>
+              </div>
+              
+              <footer>
+                  <p>Built with ❤️ for the crypto compliance community</p>
+                  <p>© 2024 GuardRail - MIT License</p>
+              </footer>
+          </body>
+          </html>
+          EOF
+          fi
+          
+          echo "Build completed. Site contents:"
+          ls -la _site/
+      
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: '_site'
+
+  # Deployment job
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
