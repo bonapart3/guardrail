@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import {
   Shield,
@@ -211,20 +212,22 @@ export default function PoliciesPage() {
           <CardContent className="p-4">
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <Label htmlFor="policy-name" className="block text-sm font-medium text-gray-700 mb-1">
                   Policy Name
-                </label>
+                </Label>
                 <Input
+                  id="policy-name"
                   value={policyName}
                   onChange={(e) => setPolicyName(e.target.value)}
                   placeholder="e.g., withdrawal-limits"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <Label htmlFor="policy-description" className="block text-sm font-medium text-gray-700 mb-1">
                   Description
-                </label>
+                </Label>
                 <Input
+                  id="policy-description"
                   value={policyDescription}
                   onChange={(e) => setPolicyDescription(e.target.value)}
                   placeholder="e.g., Enforce withdrawal limits based on KYC tier"
@@ -374,8 +377,12 @@ export default function PoliciesPage() {
       <Card>
         <CardContent className="p-4">
           <div className="relative">
+            <Label htmlFor="policy-search" className="sr-only">
+              Search policies
+            </Label>
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
             <Input
+              id="policy-search"
               placeholder="Search policies..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}

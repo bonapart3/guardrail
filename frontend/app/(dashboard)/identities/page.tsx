@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import {
   Users,
@@ -71,15 +72,19 @@ export default function IdentitiesPage() {
         <CardContent className="p-4">
           <div className="flex items-center gap-4">
             <div className="relative flex-1">
+              <Label htmlFor="identity-search" className="sr-only">
+                Search identities
+              </Label>
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
               <Input
+                id="identity-search"
                 placeholder="Search by name or external ID..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-10"
               />
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2" role="group" aria-label="Filter by identity type">
               <Badge variant="outline" className="cursor-pointer">All</Badge>
               <Badge variant="outline" className="cursor-pointer">👤 Humans</Badge>
               <Badge variant="outline" className="cursor-pointer">🤖 Agents</Badge>

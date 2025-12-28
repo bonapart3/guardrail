@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import {
   Settings,
@@ -49,16 +50,16 @@ export default function SettingsPage() {
         <CardContent className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <Label htmlFor="profile-email" className="block text-sm font-medium text-gray-700 mb-1">
                 Email
-              </label>
-              <Input value={user?.email || ''} disabled />
+              </Label>
+              <Input id="profile-email" value={user?.email || ''} disabled />
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <Label htmlFor="profile-role" className="block text-sm font-medium text-gray-700 mb-1">
                 Role
-              </label>
-              <Input value={user?.role || ''} disabled />
+              </Label>
+              <Input id="profile-role" value={user?.role || ''} disabled />
             </div>
           </div>
           <Button variant="outline">Change Password</Button>
@@ -145,20 +146,21 @@ export default function SettingsPage() {
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <Label htmlFor="eth-contract-address" className="block text-sm font-medium text-gray-700 mb-1">
                   Contract Address
-                </label>
+                </Label>
                 <Input
+                  id="eth-contract-address"
                   value="0x1234...5678"
                   disabled
                   className="font-mono text-sm"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <Label htmlFor="eth-rpc-endpoint" className="block text-sm font-medium text-gray-700 mb-1">
                   RPC Endpoint
-                </label>
-                <Input value="https://base.llamarpc.com" disabled />
+                </Label>
+                <Input id="eth-rpc-endpoint" value="https://base.llamarpc.com" disabled />
               </div>
             </div>
           </div>
@@ -182,10 +184,10 @@ export default function SettingsPage() {
 
           {/* Anchor Schedule */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <Label htmlFor="anchor-interval" className="block text-sm font-medium text-gray-700 mb-1">
               Anchor Interval
-            </label>
-            <select className="w-full h-9 rounded-md border border-input bg-transparent px-3 text-sm">
+            </Label>
+            <select id="anchor-interval" className="w-full h-9 rounded-md border border-input bg-transparent px-3 text-sm">
               <option value="3600">Every hour</option>
               <option value="1800">Every 30 minutes</option>
               <option value="900">Every 15 minutes</option>
