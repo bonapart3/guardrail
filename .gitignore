@@ -8,3 +8,5 @@ __pycache__/
 *.pdb
 Cargo.lock
 node_modules
+.next/
+*.tsbuildinfo
