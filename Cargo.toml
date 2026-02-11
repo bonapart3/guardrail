@@ -47,7 +47,7 @@ solana-client = "1.18"
 anchor-client = "0.29"
 
 # OPA/Policy
-regorus = "0.2"  # Rust OPA implementation
+regorus = "0.9"  # Rust OPA implementation
 
 # Utilities
 uuid = { version = "1.6", features = ["v4", "serde"] }
