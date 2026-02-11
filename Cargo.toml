@@ -42,7 +42,7 @@ hex = "0.4"
 
 # Blockchain
 ethers = { version = "2.0", features = ["rustls"] }
-solana-sdk = "1.18"
+solana-sdk = "3.0"
 solana-client = "1.18"
 anchor-client = "0.29"
 

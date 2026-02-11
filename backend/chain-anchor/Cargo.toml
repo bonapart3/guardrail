@@ -22,5 +22,5 @@ ethers = "2.0"
 dotenvy = "0.15"
 hex = "0.4"
 solana-client = "2.0"
-solana-sdk = "2.0"
+solana-sdk = "3.0"
 sha2 = { workspace = true }
