@@ -24,7 +24,7 @@ if exist "target\release\guardrail-orchestrator.exe" (
     echo Binary location: target\release\guardrail-orchestrator.exe
     echo.
     echo Usage:
-    echo   guardrail-orchestrator.exe start    - Start all services
+    echo        - Start all services
     echo   guardrail-orchestrator.exe daemon   - Run with auto-healing
     echo   guardrail-orchestrator.exe status   - Check status
     echo   guardrail-orchestrator.exe --help   - Show all commands

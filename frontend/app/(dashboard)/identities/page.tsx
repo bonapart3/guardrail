@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -27,11 +27,7 @@ export default function IdentitiesPage() {
   const [total, setTotal] = useState(0);
   const [showCreateModal, setShowCreateModal] = useState(false);
 
-  useEffect(() => {
-    loadIdentities();
-  }, [page, search]);
-
-  const loadIdentities = async () => {
+  const loadIdentities = useCallback(async () => {
     setLoading(true);
     const response = await api.listIdentities(page, 20, search || undefined);
     if (response.success && response.data) {
@@ -39,7 +35,11 @@ export default function IdentitiesPage() {
       setTotal(response.data.total);
     }
     setLoading(false);
-  };
+  }, [page, search]);
+
+  useEffect(() => {
+    loadIdentities();
+  }, [loadIdentities]);
 
   const handleDelete = async (id: string) => {
     if (!confirm('Are you sure you want to delete this identity?')) return;

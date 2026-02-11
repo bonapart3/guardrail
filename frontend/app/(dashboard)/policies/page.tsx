@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -69,11 +69,7 @@ export default function PoliciesPage() {
   const [simulating, setSimulating] = useState(false);
   const [simulationResult, setSimulationResult] = useState<any>(null);
 
-  useEffect(() => {
-    loadPolicies();
-  }, [search]);
-
-  const loadPolicies = async () => {
+  const loadPolicies = useCallback(async () => {
     setLoading(true);
     const response = await api.listPolicies(1, 100, false);
     if (response.success && response.data) {
@@ -88,7 +84,11 @@ export default function PoliciesPage() {
       setPolicies(filtered);
     }
     setLoading(false);
-  };
+  }, [search]);
+
+  useEffect(() => {
+    loadPolicies();
+  }, [loadPolicies]);
 
   const handleCreateNew = () => {
     setSelectedPolicy(null);

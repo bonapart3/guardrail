@@ -9,9 +9,10 @@ use axum::{
     routing::{delete, get, patch, post},
     Json, Router,
 };
+use chrono::{DateTime, Utc};
 use guardrail_shared::{
-    ApiResponse, CreateIdentityRequest, Identity, IdentityKey, Credential,
-    PaginatedResponse, GuardRailError, Result,
+    ApiResponse, CreateIdentityRequest, Credential, CredentialType, GuardRailError, Identity,
+    IdentityKey, IdentityType, KeyType, PaginatedResponse, Result,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::postgres::PgPoolOptions;
@@ -45,7 +46,7 @@ pub struct ListQuery {
 
 #[derive(Debug, Deserialize)]
 pub struct AttachKeyRequest {
-    pub key_type: String,
+    pub key_type: KeyType,
     pub public_key: String,
     pub chain: Option<String>,
     pub label: Option<String>,
@@ -53,7 +54,7 @@ pub struct AttachKeyRequest {
 
 #[derive(Debug, Deserialize)]
 pub struct AddCredentialRequest {
-    pub credential_type: String,
+    pub credential_type: CredentialType,
     pub provider: String,
     pub value: serde_json::Value,
     pub expires_at: Option<chrono::DateTime<chrono::Utc>>,
@@ -78,6 +79,14 @@ async fn health() -> impl IntoResponse {
     })
 }
 
+async fn live() -> impl IntoResponse {
+    Json(HealthResponse {
+        status: "healthy".to_string(),
+        service: "identity-service".to_string(),
+        version: env!("CARGO_PKG_VERSION").to_string(),
+    })
+}
+
 async fn create_identity(
     State(state): State<Arc<AppState>>,
     Json(req): Json<CreateIdentityRequest>,
@@ -85,8 +94,15 @@ async fn create_identity(
     match create_identity_impl(&state.db, req).await {
         Ok(identity) => (StatusCode::CREATED, Json(ApiResponse::success(identity))),
         Err(e) => {
-            let status = StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-            (status, Json(ApiResponse::<Identity>::error(e.error_code(), e.to_string())))
+            let status =
+                StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            (
+                status,
+                Json(ApiResponse::<Identity>::error(
+                    e.error_code(),
+                    e.to_string(),
+                )),
+            )
         }
     }
 }
@@ -96,21 +112,28 @@ async fn create_identity_impl(db: &PgPool, req: CreateIdentityRequest) -> Result
     let now = chrono::Utc::now();
     let metadata = req.metadata.unwrap_or(serde_json::json!({}));
 
-    let identity = sqlx::query_as!(
-        Identity,
+    let identity = sqlx::query_as::<_, Identity>(
         r#"
         INSERT INTO identities (id, identity_type, external_id, display_name, metadata, organization_id, is_active, created_at, updated_at)
         VALUES ($1, $2::identity_type, $3, $4, $5, $6, true, $7, $7)
-        RETURNING id, identity_type as "identity_type: _", external_id, display_name, metadata, organization_id, is_active, created_at, updated_at
+        RETURNING id,
+                  identity_type as "identity_type: IdentityType",
+                  external_id,
+                  display_name,
+                  metadata,
+                  organization_id,
+                  is_active,
+                  created_at,
+                  updated_at
         "#,
-        id,
-        req.identity_type.to_string(),
-        req.external_id,
-        req.display_name,
-        metadata,
-        req.organization_id,
-        now,
     )
+    .bind(id)
+    .bind(req.identity_type)
+    .bind(req.external_id)
+    .bind(req.display_name)
+    .bind(metadata)
+    .bind(req.organization_id)
+    .bind(now)
     .fetch_one(db)
     .await?;
 
@@ -131,8 +154,15 @@ async fn list_identities(
             (StatusCode::OK, Json(ApiResponse::success(response)))
         }
         Err(e) => {
-            let status = StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-            (status, Json(ApiResponse::<PaginatedResponse<Identity>>::error(e.error_code(), e.to_string())))
+            let status =
+                StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            (
+                status,
+                Json(ApiResponse::<PaginatedResponse<Identity>>::error(
+                    e.error_code(),
+                    e.to_string(),
+                )),
+            )
         }
     }
 }
@@ -148,7 +178,10 @@ async fn list_identities_impl(
     let identities = sqlx::query_as!(
         Identity,
         r#"
-        SELECT id, identity_type as "identity_type: _", external_id, display_name, metadata, organization_id, is_active, created_at, updated_at
+        SELECT id, identity_type as "identity_type: IdentityType", external_id, display_name, metadata, organization_id,
+               is_active as "is_active!: bool",
+               created_at as "created_at!: DateTime<Utc>",
+               updated_at as "updated_at!: DateTime<Utc>"
         FROM identities
         WHERE is_active = true
         AND ($3::text IS NULL OR display_name ILIKE $3 OR external_id ILIKE $3)
@@ -184,8 +217,15 @@ async fn get_identity(
     match get_identity_impl(&state.db, id).await {
         Ok(identity) => (StatusCode::OK, Json(ApiResponse::success(identity))),
         Err(e) => {
-            let status = StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-            (status, Json(ApiResponse::<Identity>::error(e.error_code(), e.to_string())))
+            let status =
+                StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            (
+                status,
+                Json(ApiResponse::<Identity>::error(
+                    e.error_code(),
+                    e.to_string(),
+                )),
+            )
         }
     }
 }
@@ -194,7 +234,10 @@ async fn get_identity_impl(db: &PgPool, id: Uuid) -> Result<Identity> {
     let identity = sqlx::query_as!(
         Identity,
         r#"
-        SELECT id, identity_type as "identity_type: _", external_id, display_name, metadata, organization_id, is_active, created_at, updated_at
+        SELECT id, identity_type as "identity_type: IdentityType", external_id, display_name, metadata, organization_id,
+               is_active as "is_active!: bool",
+               created_at as "created_at!: DateTime<Utc>",
+               updated_at as "updated_at!: DateTime<Utc>"
         FROM identities
         WHERE id = $1 AND is_active = true
         "#,
@@ -215,26 +258,36 @@ async fn update_identity(
     match update_identity_impl(&state.db, id, req).await {
         Ok(identity) => (StatusCode::OK, Json(ApiResponse::success(identity))),
         Err(e) => {
-            let status = StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-            (status, Json(ApiResponse::<Identity>::error(e.error_code(), e.to_string())))
+            let status =
+                StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            (
+                status,
+                Json(ApiResponse::<Identity>::error(
+                    e.error_code(),
+                    e.to_string(),
+                )),
+            )
         }
     }
 }
 
-async fn update_identity_impl(db: &PgPool, id: Uuid, updates: serde_json::Value) -> Result<Identity> {
+async fn update_identity_impl(
+    db: &PgPool,
+    id: Uuid,
+    updates: serde_json::Value,
+) -> Result<Identity> {
     let now = chrono::Utc::now();
-    
+
     // Get current identity first
     let current = get_identity_impl(db, id).await?;
-    
+
     // Apply updates
-    let display_name = updates.get("display_name")
+    let display_name = updates
+        .get("display_name")
         .and_then(|v| v.as_str())
         .unwrap_or(&current.display_name);
-    
-    let metadata = updates.get("metadata")
-        .cloned()
-        .unwrap_or(current.metadata);
+
+    let metadata = updates.get("metadata").cloned().unwrap_or(current.metadata);
 
     let identity = sqlx::query_as!(
         Identity,
@@ -242,7 +295,10 @@ async fn update_identity_impl(db: &PgPool, id: Uuid, updates: serde_json::Value)
         UPDATE identities
         SET display_name = $2, metadata = $3, updated_at = $4
         WHERE id = $1 AND is_active = true
-        RETURNING id, identity_type as "identity_type: _", external_id, display_name, metadata, organization_id, is_active, created_at, updated_at
+        RETURNING id, identity_type as "identity_type: IdentityType", external_id, display_name, metadata, organization_id,
+                  is_active as "is_active!: bool",
+                  created_at as "created_at!: DateTime<Utc>",
+                  updated_at as "updated_at!: DateTime<Utc>"
         "#,
         id,
         display_name,
@@ -263,15 +319,19 @@ async fn delete_identity(
     match delete_identity_impl(&state.db, id).await {
         Ok(_) => (StatusCode::NO_CONTENT, Json(ApiResponse::<()>::success(()))),
         Err(e) => {
-            let status = StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-            (status, Json(ApiResponse::<()>::error(e.error_code(), e.to_string())))
+            let status =
+                StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            (
+                status,
+                Json(ApiResponse::<()>::error(e.error_code(), e.to_string())),
+            )
         }
     }
 }
 
 async fn delete_identity_impl(db: &PgPool, id: Uuid) -> Result<()> {
     let now = chrono::Utc::now();
-    
+
     let result = sqlx::query!(
         r#"
         UPDATE identities
@@ -299,34 +359,52 @@ async fn attach_key(
     match attach_key_impl(&state.db, identity_id, req).await {
         Ok(key) => (StatusCode::CREATED, Json(ApiResponse::success(key))),
         Err(e) => {
-            let status = StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-            (status, Json(ApiResponse::<IdentityKey>::error(e.error_code(), e.to_string())))
+            let status =
+                StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            (
+                status,
+                Json(ApiResponse::<IdentityKey>::error(
+                    e.error_code(),
+                    e.to_string(),
+                )),
+            )
         }
     }
 }
 
-async fn attach_key_impl(db: &PgPool, identity_id: Uuid, req: AttachKeyRequest) -> Result<IdentityKey> {
+async fn attach_key_impl(
+    db: &PgPool,
+    identity_id: Uuid,
+    req: AttachKeyRequest,
+) -> Result<IdentityKey> {
     // Verify identity exists
     let _ = get_identity_impl(db, identity_id).await?;
 
     let id = Uuid::new_v4();
     let now = chrono::Utc::now();
 
-    let key = sqlx::query_as!(
-        IdentityKey,
+    let key = sqlx::query_as::<_, IdentityKey>(
         r#"
         INSERT INTO identity_keys (id, identity_id, key_type, public_key, chain, label, is_primary, created_at)
         VALUES ($1, $2, $3::key_type, $4, $5, $6, false, $7)
-        RETURNING id, identity_id, key_type as "key_type: _", public_key, chain, label, is_primary, verified_at, created_at
+        RETURNING id,
+                  identity_id,
+                  key_type as "key_type: KeyType",
+                  public_key,
+                  chain,
+                  label,
+                  is_primary as "is_primary!: bool",
+                  verified_at,
+                  created_at as "created_at!: DateTime<Utc>"
         "#,
-        id,
-        identity_id,
-        req.key_type,
-        req.public_key,
-        req.chain,
-        req.label,
-        now,
     )
+    .bind(id)
+    .bind(identity_id)
+    .bind(req.key_type)
+    .bind(req.public_key)
+    .bind(req.chain)
+    .bind(req.label)
+    .bind(now)
     .fetch_one(db)
     .await?;
 
@@ -340,8 +418,12 @@ async fn detach_key(
     match detach_key_impl(&state.db, identity_id, key_id).await {
         Ok(_) => (StatusCode::NO_CONTENT, Json(ApiResponse::<()>::success(()))),
         Err(e) => {
-            let status = StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-            (status, Json(ApiResponse::<()>::error(e.error_code(), e.to_string())))
+            let status =
+                StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            (
+                status,
+                Json(ApiResponse::<()>::error(e.error_code(), e.to_string())),
+            )
         }
     }
 }
@@ -359,7 +441,10 @@ async fn detach_key_impl(db: &PgPool, identity_id: Uuid, key_id: Uuid) -> Result
     .await?;
 
     if result.rows_affected() == 0 {
-        return Err(GuardRailError::IdentityNotFound(format!("key {} for identity {}", key_id, identity_id)));
+        return Err(GuardRailError::IdentityNotFound(format!(
+            "key {} for identity {}",
+            key_id, identity_id
+        )));
     }
 
     Ok(())
@@ -373,34 +458,52 @@ async fn add_credential(
     match add_credential_impl(&state.db, identity_id, req).await {
         Ok(credential) => (StatusCode::CREATED, Json(ApiResponse::success(credential))),
         Err(e) => {
-            let status = StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-            (status, Json(ApiResponse::<Credential>::error(e.error_code(), e.to_string())))
+            let status =
+                StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            (
+                status,
+                Json(ApiResponse::<Credential>::error(
+                    e.error_code(),
+                    e.to_string(),
+                )),
+            )
         }
     }
 }
 
-async fn add_credential_impl(db: &PgPool, identity_id: Uuid, req: AddCredentialRequest) -> Result<Credential> {
+async fn add_credential_impl(
+    db: &PgPool,
+    identity_id: Uuid,
+    req: AddCredentialRequest,
+) -> Result<Credential> {
     // Verify identity exists
     let _ = get_identity_impl(db, identity_id).await?;
 
     let id = Uuid::new_v4();
     let now = chrono::Utc::now();
 
-    let credential = sqlx::query_as!(
-        Credential,
+    let credential = sqlx::query_as::<_, Credential>(
         r#"
         INSERT INTO credentials (id, identity_id, credential_type, provider, value, expires_at, verified_at, created_at, updated_at)
         VALUES ($1, $2, $3::credential_type, $4, $5, $6, $7, $7, $7)
-        RETURNING id, identity_id, credential_type as "credential_type: _", provider, value, expires_at, verified_at, created_at, updated_at
+        RETURNING id,
+                  identity_id,
+                  credential_type as "credential_type: CredentialType",
+                  provider,
+                  value,
+                  expires_at,
+                  verified_at,
+                  created_at as "created_at!: DateTime<Utc>",
+                  updated_at as "updated_at!: DateTime<Utc>"
         "#,
-        id,
-        identity_id,
-        req.credential_type,
-        req.provider,
-        req.value,
-        req.expires_at,
-        now,
     )
+    .bind(id)
+    .bind(identity_id)
+    .bind(req.credential_type)
+    .bind(req.provider)
+    .bind(req.value)
+    .bind(req.expires_at)
+    .bind(now)
     .fetch_one(db)
     .await?;
 
@@ -415,6 +518,8 @@ fn create_router(state: Arc<AppState>) -> Router {
     Router::new()
         // Health check
         .route("/health", get(health))
+        .route("/health/ready", get(health))
+        .route("/health/live", get(live))
         // Identity CRUD
         .route("/api/v1/identities", post(create_identity))
         .route("/api/v1/identities", get(list_identities))
@@ -450,8 +555,7 @@ async fn main() -> anyhow::Result<()> {
     dotenvy::dotenv().ok();
 
     // Database connection
-    let database_url = std::env::var("DATABASE_URL")
-        .expect("DATABASE_URL must be set");
+    let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
 
     let db = PgPoolOptions::new()
         .max_connections(10)
@@ -469,9 +573,9 @@ async fn main() -> anyhow::Result<()> {
     // Start server
     let port = std::env::var("PORT").unwrap_or_else(|_| "3001".to_string());
     let addr = format!("0.0.0.0:{}", port);
-    
+
     tracing::info!("Identity Service listening on {}", addr);
-    
+
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     axum::serve(listener, app).await?;
 

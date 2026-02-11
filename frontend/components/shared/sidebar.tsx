@@ -16,13 +16,13 @@ import {
 import { useAuthStore } from '@/stores/auth';
 
 const navigation = [
-  { name: 'Dashboard', href: '/', icon: LayoutDashboard },
-  { name: 'Identities', href: '/identities', icon: Users },
-  { name: 'Policies', href: '/policies', icon: Shield },
-  { name: 'Audit Log', href: '/audit', icon: ScrollText },
-  { name: 'Approvals', href: '/approvals', icon: CheckCircle },
-  { name: 'Anchors', href: '/anchors', icon: LinkIcon },
-  { name: 'Settings', href: '/settings', icon: Settings },
+  { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+  { name: 'Identities', href: '/dashboard/identities', icon: Users },
+  { name: 'Policies', href: '/dashboard/policies', icon: Shield },
+  { name: 'Audit Log', href: '/dashboard/audit', icon: ScrollText },
+  { name: 'Approvals', href: '/dashboard/approvals', icon: CheckCircle },
+  { name: 'Anchors', href: '/dashboard/anchors', icon: LinkIcon },
+  { name: 'Settings', href: '/dashboard/settings', icon: Settings },
 ];
 
 export function Sidebar() {

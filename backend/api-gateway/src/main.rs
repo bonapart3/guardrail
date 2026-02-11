@@ -8,11 +8,11 @@
 
 use axum::{
     body::Body,
-    extract::{Path, Query, State},
+    extract::State,
     http::{header, HeaderMap, Method, Request, StatusCode, Uri},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::{any, delete, get, patch, post},
+    routing::{any, get, post},
     Json, Router,
 };
 use guardrail_shared::{crypto, ApiResponse, GuardRailError, Result};
@@ -22,8 +22,10 @@ use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use tokio::sync::Mutex;
 use tower_http::cors::{Any, CorsLayer};
+use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 use uuid::Uuid;
@@ -37,6 +39,7 @@ pub struct AppState {
     pub db: PgPool,
     pub config: Arc<GatewayConfig>,
     pub http_client: reqwest::Client,
+    pub rate_limiter: RateLimiter,
 }
 
 #[derive(Clone, Debug)]
@@ -49,6 +52,48 @@ pub struct GatewayConfig {
     pub chain_anchor_url: String,
     pub rate_limit_requests: u32,
     pub rate_limit_window_secs: u64,
+    pub max_body_bytes: usize,
+}
+
+// ============================================================================
+// Rate Limiting
+// ============================================================================
+
+#[derive(Clone)]
+pub struct RateLimiter {
+    window: Duration,
+    max_requests: u32,
+    buckets: Arc<Mutex<HashMap<String, (u32, Instant)>>>,
+}
+
+impl RateLimiter {
+    pub fn new(max_requests: u32, window_secs: u64) -> Self {
+        Self {
+            window: Duration::from_secs(window_secs),
+            max_requests,
+            buckets: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    /// Returns true if the request is allowed; false if rate limit exceeded.
+    pub async fn allow(&self, key: &str) -> bool {
+        let mut map = self.buckets.lock().await;
+        let now = Instant::now();
+        let entry = map.entry(key.to_string()).or_insert((0, now));
+        let (ref mut count, ref mut window_start) = *entry;
+
+        if now.duration_since(*window_start) >= self.window {
+            *count = 0;
+            *window_start = now;
+        }
+
+        if *count >= self.max_requests {
+            return false;
+        }
+
+        *count += 1;
+        true
+    }
 }
 
 // ============================================================================
@@ -57,12 +102,12 @@ pub struct GatewayConfig {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Claims {
-    pub sub: String,        // User ID
+    pub sub: String, // User ID
     pub email: String,
     pub role: String,
     pub org_id: Option<String>,
-    pub exp: usize,         // Expiry timestamp
-    pub iat: usize,         // Issued at
+    pub exp: usize, // Expiry timestamp
+    pub iat: usize, // Issued at
 }
 
 #[derive(Debug, Clone)]
@@ -111,7 +156,7 @@ pub struct CreateApiKeyRequest {
 pub struct CreateApiKeyResponse {
     pub id: Uuid,
     pub name: String,
-    pub key: String,  // Only shown once
+    pub key: String, // Only shown once
     pub prefix: String,
     pub scopes: Vec<String>,
     pub expires_at: Option<chrono::DateTime<chrono::Utc>>,
@@ -126,6 +171,7 @@ pub struct HealthResponse {
     pub status: String,
     pub service: String,
     pub version: String,
+    pub db: String,
     pub services: HashMap<String, ServiceHealth>,
 }
 
@@ -135,9 +181,27 @@ pub struct ServiceHealth {
     pub latency_ms: u64,
 }
 
+// Simple liveness probe
+async fn live() -> impl IntoResponse {
+    Json(HealthResponse {
+        status: "healthy".to_string(),
+        service: "api-gateway".to_string(),
+        version: env!("CARGO_PKG_VERSION").to_string(),
+        db: "unknown".to_string(),
+        services: HashMap::new(),
+    })
+}
+
 async fn health(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let mut services = HashMap::new();
-    
+
+    // Database readiness
+    let db_ok = sqlx::query_scalar!("SELECT 1")
+        .fetch_one(&state.db)
+        .await
+        .is_ok();
+    let db_status = if db_ok { "healthy" } else { "unhealthy" };
+
     // Check each service
     for (name, url) in [
         ("identity", &state.config.identity_service_url),
@@ -146,7 +210,8 @@ async fn health(State(state): State<Arc<AppState>>) -> impl IntoResponse {
         ("anchor", &state.config.chain_anchor_url),
     ] {
         let start = std::time::Instant::now();
-        let status = match state.http_client
+        let status = match state
+            .http_client
             .get(format!("{}/health", url))
             .timeout(Duration::from_secs(5))
             .send()
@@ -155,19 +220,74 @@ async fn health(State(state): State<Arc<AppState>>) -> impl IntoResponse {
             Ok(resp) if resp.status().is_success() => "healthy",
             _ => "unhealthy",
         };
-        
-        services.insert(name.to_string(), ServiceHealth {
-            status: status.to_string(),
-            latency_ms: start.elapsed().as_millis() as u64,
-        });
+
+        services.insert(
+            name.to_string(),
+            ServiceHealth {
+                status: status.to_string(),
+                latency_ms: start.elapsed().as_millis() as u64,
+            },
+        );
     }
-    
+
+    let any_unhealthy = services.values().any(|s| s.status != "healthy") || !db_ok;
+    let overall_status = if any_unhealthy { "degraded" } else { "healthy" };
+
     Json(HealthResponse {
-        status: "healthy".to_string(),
+        status: overall_status.to_string(),
         service: "api-gateway".to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
+        db: db_status.to_string(),
         services,
     })
+}
+
+fn client_rate_limit_key(headers: &HeaderMap) -> String {
+    if let Some(forwarded) = headers
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.split(',').next())
+    {
+        return forwarded.trim().to_string();
+    }
+
+    if let Some(real_ip) = headers
+        .get("x-real-ip")
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.to_string())
+    {
+        return real_ip;
+    }
+
+    "unknown".to_string()
+}
+
+/// Basic per-key fixed-window rate limiter middleware.
+async fn rate_limit_middleware(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    request: Request<Body>,
+    next: Next,
+) -> Response {
+    let key = client_rate_limit_key(&headers);
+    if state.rate_limiter.allow(&key).await {
+        return next.run(request).await;
+    }
+
+    let body = serde_json::to_string(&ApiResponse::<()>::error(
+        "RATE_LIMIT_EXCEEDED",
+        format!(
+            "Exceeded {} requests in {}s window",
+            state.config.rate_limit_requests, state.config.rate_limit_window_secs
+        ),
+    ))
+    .unwrap_or_default();
+
+    Response::builder()
+        .status(StatusCode::TOO_MANY_REQUESTS)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body))
+        .unwrap()
 }
 
 // ============================================================================
@@ -182,7 +302,13 @@ async fn login(
         Ok(response) => (StatusCode::OK, Json(ApiResponse::success(response))),
         Err(e) => {
             let status = StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::UNAUTHORIZED);
-            (status, Json(ApiResponse::<LoginResponse>::error(e.error_code(), e.to_string())))
+            (
+                status,
+                Json(ApiResponse::<LoginResponse>::error(
+                    e.error_code(),
+                    e.to_string(),
+                )),
+            )
         }
     }
 }
@@ -200,29 +326,30 @@ async fn login_impl(state: &AppState, req: LoginRequest) -> Result<LoginResponse
     .fetch_optional(&state.db)
     .await?
     .ok_or_else(|| GuardRailError::Unauthorized("Invalid credentials".to_string()))?;
-    
+
     // Verify password
-    let password_hash = user.password_hash
+    let password_hash = user
+        .password_hash
         .ok_or_else(|| GuardRailError::Unauthorized("Invalid credentials".to_string()))?;
-    
+
     let parsed_hash = argon2::PasswordHash::new(&password_hash)
         .map_err(|_| GuardRailError::Unauthorized("Invalid credentials".to_string()))?;
-    
+
     argon2::PasswordVerifier::verify_password(
         &argon2::Argon2::default(),
         req.password.as_bytes(),
         &parsed_hash,
     )
     .map_err(|_| GuardRailError::Unauthorized("Invalid credentials".to_string()))?;
-    
+
     // Generate JWT
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_secs() as usize;
-    
+
     let expiry = now + (state.config.jwt_expiry_hours as usize * 3600);
-    
+
     let claims = Claims {
         sub: user.id.to_string(),
         email: user.email.clone(),
@@ -231,14 +358,14 @@ async fn login_impl(state: &AppState, req: LoginRequest) -> Result<LoginResponse
         exp: expiry,
         iat: now,
     };
-    
+
     let token = encode(
         &Header::default(),
         &claims,
         &EncodingKey::from_secret(state.config.jwt_secret.as_bytes()),
     )
     .map_err(|e| GuardRailError::Internal(format!("Failed to generate token: {}", e)))?;
-    
+
     // Update last login
     sqlx::query!(
         "UPDATE users SET last_login_at = NOW() WHERE id = $1",
@@ -246,9 +373,9 @@ async fn login_impl(state: &AppState, req: LoginRequest) -> Result<LoginResponse
     )
     .execute(&state.db)
     .await?;
-    
+
     let expires_at = chrono::Utc::now() + chrono::Duration::hours(state.config.jwt_expiry_hours);
-    
+
     Ok(LoginResponse {
         token,
         expires_at,
@@ -268,19 +395,40 @@ async fn create_api_key(
     // Verify auth
     let user = match authenticate(&state, &headers).await {
         Ok(u) => u,
-        Err(e) => return (StatusCode::UNAUTHORIZED, Json(ApiResponse::<CreateApiKeyResponse>::error("UNAUTHORIZED", e.to_string()))),
+        Err(e) => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(ApiResponse::<CreateApiKeyResponse>::error(
+                    "UNAUTHORIZED",
+                    e.to_string(),
+                )),
+            )
+        }
     };
-    
+
     // Check permission (only admin can create API keys)
     if user.role != "ADMIN" && user.role != "SUPER_ADMIN" {
-        return (StatusCode::FORBIDDEN, Json(ApiResponse::<CreateApiKeyResponse>::error("FORBIDDEN", "Insufficient permissions")));
+        return (
+            StatusCode::FORBIDDEN,
+            Json(ApiResponse::<CreateApiKeyResponse>::error(
+                "FORBIDDEN",
+                "Insufficient permissions",
+            )),
+        );
     }
-    
+
     match create_api_key_impl(&state, &user, req).await {
         Ok(response) => (StatusCode::CREATED, Json(ApiResponse::success(response))),
         Err(e) => {
-            let status = StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-            (status, Json(ApiResponse::<CreateApiKeyResponse>::error(e.error_code(), e.to_string())))
+            let status =
+                StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            (
+                status,
+                Json(ApiResponse::<CreateApiKeyResponse>::error(
+                    e.error_code(),
+                    e.to_string(),
+                )),
+            )
         }
     }
 }
@@ -291,19 +439,19 @@ async fn create_api_key_impl(
     req: CreateApiKeyRequest,
 ) -> Result<CreateApiKeyResponse> {
     let id = Uuid::new_v4();
-    
+
     // Generate random API key
     let key_bytes: [u8; 32] = rand::random();
     let api_key = format!("gr_{}", hex::encode(key_bytes));
-    let key_prefix = &api_key[..10];
-    
+    let key_prefix = api_key[..10].to_string();
+
     // Hash the key for storage
-    let key_hash = crypto::sha256(&api_key);
-    
-    let expires_at = req.expires_in_days.map(|days| {
-        chrono::Utc::now() + chrono::Duration::days(days)
-    });
-    
+    let key_hash = crypto::sha256_hex(api_key.as_bytes());
+
+    let expires_at = req
+        .expires_in_days
+        .map(|days| chrono::Utc::now() + chrono::Duration::days(days));
+
     sqlx::query!(
         r#"
         INSERT INTO api_keys (id, name, key_hash, key_prefix, scopes, organization_id, created_by, expires_at, created_at)
@@ -320,12 +468,12 @@ async fn create_api_key_impl(
     )
     .execute(&state.db)
     .await?;
-    
+
     Ok(CreateApiKeyResponse {
         id,
         name: req.name,
         key: api_key,
-        prefix: key_prefix.to_string(),
+        prefix: key_prefix,
         scopes: req.scopes,
         expires_at,
     })
@@ -340,16 +488,20 @@ async fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<Authentic
     if let Some(api_key) = headers.get("x-api-key").and_then(|v| v.to_str().ok()) {
         return authenticate_api_key(state, api_key).await;
     }
-    
+
     // Check for JWT
-    if let Some(auth_header) = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()) {
-        if auth_header.starts_with("Bearer ") {
-            let token = &auth_header[7..];
+    if let Some(auth_header) = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+    {
+        if let Some(token) = auth_header.strip_prefix("Bearer ") {
             return authenticate_jwt(state, token).await;
         }
     }
-    
-    Err(GuardRailError::Unauthorized("No valid authentication provided".to_string()))
+
+    Err(GuardRailError::Unauthorized(
+        "No valid authentication provided".to_string(),
+    ))
 }
 
 async fn authenticate_jwt(state: &AppState, token: &str) -> Result<AuthenticatedUser> {
@@ -359,9 +511,9 @@ async fn authenticate_jwt(state: &AppState, token: &str) -> Result<Authenticated
         &Validation::default(),
     )
     .map_err(|e| GuardRailError::Unauthorized(format!("Invalid token: {}", e)))?;
-    
+
     let claims = token_data.claims;
-    
+
     Ok(AuthenticatedUser {
         user_id: Uuid::parse_str(&claims.sub)
             .map_err(|_| GuardRailError::Unauthorized("Invalid user ID in token".to_string()))?,
@@ -373,8 +525,8 @@ async fn authenticate_jwt(state: &AppState, token: &str) -> Result<Authenticated
 }
 
 async fn authenticate_api_key(state: &AppState, api_key: &str) -> Result<AuthenticatedUser> {
-    let key_hash = crypto::sha256(api_key);
-    
+    let key_hash = crypto::sha256_hex(api_key.as_bytes());
+
     let key_record = sqlx::query!(
         r#"
         SELECT ak.id, ak.scopes, ak.organization_id, ak.expires_at, u.id as user_id, u.email, u.role
@@ -387,14 +539,14 @@ async fn authenticate_api_key(state: &AppState, api_key: &str) -> Result<Authent
     .fetch_optional(&state.db)
     .await?
     .ok_or_else(|| GuardRailError::Unauthorized("Invalid API key".to_string()))?;
-    
+
     // Check expiry
     if let Some(expires_at) = key_record.expires_at {
         if expires_at < chrono::Utc::now() {
             return Err(GuardRailError::Unauthorized("API key expired".to_string()));
         }
     }
-    
+
     // Update last used
     sqlx::query!(
         "UPDATE api_keys SET last_used_at = NOW() WHERE id = $1",
@@ -402,7 +554,7 @@ async fn authenticate_api_key(state: &AppState, api_key: &str) -> Result<Authent
     )
     .execute(&state.db)
     .await?;
-    
+
     Ok(AuthenticatedUser {
         user_id: key_record.user_id,
         email: key_record.email,
@@ -422,8 +574,9 @@ async fn auth_middleware(
     match authenticate(&state, &headers).await {
         Ok(_user) => next.run(request).await,
         Err(e) => {
-            let body = serde_json::to_string(&ApiResponse::<()>::error("UNAUTHORIZED", e.to_string()))
-                .unwrap_or_default();
+            let body =
+                serde_json::to_string(&ApiResponse::<()>::error("UNAUTHORIZED", e.to_string()))
+                    .unwrap_or_default();
             Response::builder()
                 .status(StatusCode::UNAUTHORIZED)
                 .header(header::CONTENT_TYPE, "application/json")
@@ -451,35 +604,40 @@ async fn proxy_to_service(
     } else {
         format!("{}{}", service_url, path)
     };
-    
+
     let mut request = state.http_client.request(method.clone(), &url);
-    
-    // Forward relevant headers
-    if let Some(content_type) = headers.get(header::CONTENT_TYPE) {
-        request = request.header(header::CONTENT_TYPE, content_type);
+
+    // Forward a subset of safe headers (drops host/content-length)
+    for (name, value) in headers.iter() {
+        if name == header::HOST || name == header::CONTENT_LENGTH {
+            continue;
+        }
+        request = request.header(name, value);
     }
-    
+
     // Add body if present
     if let Some(body_content) = body {
         request = request.body(body_content);
     }
-    
+
     let response = request
         .send()
         .await
         .map_err(|e| GuardRailError::ServiceUnavailable(format!("Service error: {}", e)))?;
-    
+
     let status = response.status();
     let response_headers = response.headers().clone();
-    let body = response.text().await
+    let body = response
+        .text()
+        .await
         .map_err(|e| GuardRailError::Internal(format!("Failed to read response: {}", e)))?;
-    
+
     let mut builder = Response::builder().status(status);
-    
+
     if let Some(content_type) = response_headers.get(header::CONTENT_TYPE) {
         builder = builder.header(header::CONTENT_TYPE, content_type);
     }
-    
+
     Ok(builder.body(Body::from(body)).unwrap())
 }
 
@@ -496,14 +654,28 @@ async fn proxy_identity(
 ) -> impl IntoResponse {
     let path = uri.path();
     let query = uri.query();
-    
-    match proxy_to_service(&state, &state.config.identity_service_url, method, path, query, &headers, body).await {
+
+    match proxy_to_service(
+        &state,
+        &state.config.identity_service_url,
+        method,
+        path,
+        query,
+        &headers,
+        body,
+    )
+    .await
+    {
         Ok(response) => response,
         Err(e) => {
-            let body = serde_json::to_string(&ApiResponse::<()>::error(e.error_code(), e.to_string()))
-                .unwrap_or_default();
+            let body =
+                serde_json::to_string(&ApiResponse::<()>::error(e.error_code(), e.to_string()))
+                    .unwrap_or_default();
             Response::builder()
-                .status(StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR))
+                .status(
+                    StatusCode::from_u16(e.status_code())
+                        .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
+                )
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(body))
                 .unwrap()
@@ -520,14 +692,28 @@ async fn proxy_policy(
 ) -> impl IntoResponse {
     let path = uri.path();
     let query = uri.query();
-    
-    match proxy_to_service(&state, &state.config.policy_engine_url, method, path, query, &headers, body).await {
+
+    match proxy_to_service(
+        &state,
+        &state.config.policy_engine_url,
+        method,
+        path,
+        query,
+        &headers,
+        body,
+    )
+    .await
+    {
         Ok(response) => response,
         Err(e) => {
-            let body = serde_json::to_string(&ApiResponse::<()>::error(e.error_code(), e.to_string()))
-                .unwrap_or_default();
+            let body =
+                serde_json::to_string(&ApiResponse::<()>::error(e.error_code(), e.to_string()))
+                    .unwrap_or_default();
             Response::builder()
-                .status(StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR))
+                .status(
+                    StatusCode::from_u16(e.status_code())
+                        .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
+                )
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(body))
                 .unwrap()
@@ -544,14 +730,28 @@ async fn proxy_ledger(
 ) -> impl IntoResponse {
     let path = uri.path();
     let query = uri.query();
-    
-    match proxy_to_service(&state, &state.config.movement_ledger_url, method, path, query, &headers, body).await {
+
+    match proxy_to_service(
+        &state,
+        &state.config.movement_ledger_url,
+        method,
+        path,
+        query,
+        &headers,
+        body,
+    )
+    .await
+    {
         Ok(response) => response,
         Err(e) => {
-            let body = serde_json::to_string(&ApiResponse::<()>::error(e.error_code(), e.to_string()))
-                .unwrap_or_default();
+            let body =
+                serde_json::to_string(&ApiResponse::<()>::error(e.error_code(), e.to_string()))
+                    .unwrap_or_default();
             Response::builder()
-                .status(StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR))
+                .status(
+                    StatusCode::from_u16(e.status_code())
+                        .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
+                )
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(body))
                 .unwrap()
@@ -568,14 +768,28 @@ async fn proxy_anchor(
 ) -> impl IntoResponse {
     let path = uri.path();
     let query = uri.query();
-    
-    match proxy_to_service(&state, &state.config.chain_anchor_url, method, path, query, &headers, body).await {
+
+    match proxy_to_service(
+        &state,
+        &state.config.chain_anchor_url,
+        method,
+        path,
+        query,
+        &headers,
+        body,
+    )
+    .await
+    {
         Ok(response) => response,
         Err(e) => {
-            let body = serde_json::to_string(&ApiResponse::<()>::error(e.error_code(), e.to_string()))
-                .unwrap_or_default();
+            let body =
+                serde_json::to_string(&ApiResponse::<()>::error(e.error_code(), e.to_string()))
+                    .unwrap_or_default();
             Response::builder()
-                .status(StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR))
+                .status(
+                    StatusCode::from_u16(e.status_code())
+                        .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
+                )
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(body))
                 .unwrap()
@@ -588,12 +802,12 @@ async fn extract_body(request: Request<Body>) -> (Method, Uri, HeaderMap, Option
     let method = request.method().clone();
     let uri = request.uri().clone();
     let headers = request.headers().clone();
-    
+
     let body = match axum::body::to_bytes(request.into_body(), 10 * 1024 * 1024).await {
         Ok(bytes) if !bytes.is_empty() => Some(String::from_utf8_lossy(&bytes).to_string()),
         _ => None,
     };
-    
+
     (method, uri, headers, body)
 }
 
@@ -638,8 +852,10 @@ fn create_router(state: Arc<AppState>) -> Router {
     // Public routes (no auth required)
     let public_routes = Router::new()
         .route("/health", get(health))
+        .route("/health/ready", get(health))
+        .route("/health/live", get(live))
         .route("/api/v1/auth/login", post(login));
-    
+
     // Protected routes (auth required)
     let protected_routes = Router::new()
         // API key management
@@ -658,19 +874,35 @@ fn create_router(state: Arc<AppState>) -> Router {
         // Chain anchor routes
         .route("/api/v1/anchors", any(handle_anchor))
         .route("/api/v1/anchors/*path", any(handle_anchor))
-        .layer(middleware::from_fn_with_state(state.clone(), auth_middleware));
-    
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            auth_middleware,
+        ));
+
     // CORS configuration
     let cors = CorsLayer::new()
         .allow_origin(Any)
-        .allow_methods([Method::GET, Method::POST, Method::PUT, Method::PATCH, Method::DELETE])
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+        ])
         .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE, header::ACCEPT])
         .expose_headers([header::CONTENT_TYPE]);
-    
+
+    let router_state = state.clone();
+
     Router::new()
         .merge(public_routes)
         .merge(protected_routes)
-        .with_state(state)
+        .with_state(router_state.clone())
+        .layer(middleware::from_fn_with_state(
+            router_state,
+            rate_limit_middleware,
+        ))
+        .layer(RequestBodyLimitLayer::new(state.config.max_body_bytes))
         .layer(TraceLayer::new_for_http())
         .layer(cors)
 }
@@ -694,8 +926,7 @@ async fn main() -> anyhow::Result<()> {
     dotenvy::dotenv().ok();
 
     // Database connection
-    let database_url = std::env::var("DATABASE_URL")
-        .expect("DATABASE_URL must be set");
+    let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
 
     let db = PgPoolOptions::new()
         .max_connections(20)
@@ -705,7 +936,7 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!("Connected to database");
 
     // Load config
-    let config = GatewayConfig {
+    let config = Arc::new(GatewayConfig {
         jwt_secret: std::env::var("JWT_SECRET")
             .unwrap_or_else(|_| "dev_secret_change_in_production".to_string()),
         jwt_expiry_hours: std::env::var("JWT_EXPIRY_HOURS")
@@ -728,7 +959,11 @@ async fn main() -> anyhow::Result<()> {
             .ok()
             .and_then(|s| s.parse().ok())
             .unwrap_or(60),
-    };
+        max_body_bytes: std::env::var("MAX_BODY_BYTES")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(2_000_000), // 2 MB default
+    });
 
     // HTTP client for proxying
     let http_client = reqwest::Client::builder()
@@ -738,8 +973,9 @@ async fn main() -> anyhow::Result<()> {
     // Create app state
     let state = Arc::new(AppState {
         db,
-        config: Arc::new(config),
+        config: config.clone(),
         http_client,
+        rate_limiter: RateLimiter::new(config.rate_limit_requests, config.rate_limit_window_secs),
     });
 
     // Create router
@@ -748,9 +984,9 @@ async fn main() -> anyhow::Result<()> {
     // Start server
     let port = std::env::var("PORT").unwrap_or_else(|_| "3000".to_string());
     let addr = format!("0.0.0.0:{}", port);
-    
+
     tracing::info!("API Gateway listening on {}", addr);
-    
+
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     axum::serve(listener, app).await?;
 
@@ -758,4 +994,3 @@ async fn main() -> anyhow::Result<()> {
 }
 
 // Need rand for API key generation
-use rand::Rng;

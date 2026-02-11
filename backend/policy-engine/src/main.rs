@@ -9,9 +9,10 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
+use chrono::{DateTime, Utc};
 use guardrail_shared::{
-    Action, ActionContext, ApiResponse, CheckActionRequest, CreatePolicyRequest,
-    Decision, GuardRailError, PaginatedResponse, Policy, PolicyDecision, Result,
+    Action, ActionContext, ApiResponse, CheckActionRequest, CreatePolicyRequest, CredentialType,
+    Decision, GuardRailError, IdentityType, PaginatedResponse, Policy, PolicyDecision, Result,
 };
 use regorus::Engine;
 use serde::{Deserialize, Serialize};
@@ -40,6 +41,12 @@ pub struct PolicyEngine {
     loaded_policies: Vec<Uuid>,
 }
 
+impl Default for PolicyEngine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl PolicyEngine {
     pub fn new() -> Self {
         Self {
@@ -52,33 +59,39 @@ impl PolicyEngine {
     pub fn load_policy(&mut self, policy_id: Uuid, name: &str, rego_source: &str) -> Result<()> {
         // Create a unique module name for this policy
         let module_name = format!("policy/{}", name);
-        
+
         self.engine
             .add_policy(module_name, rego_source.to_string())
-            .map_err(|e| GuardRailError::PolicyEvaluation(format!("Failed to load policy: {}", e)))?;
-        
+            .map_err(|e| {
+                GuardRailError::PolicyEvaluation(format!("Failed to load policy: {}", e))
+            })?;
+
         self.loaded_policies.push(policy_id);
         Ok(())
     }
 
     /// Evaluate an action against loaded policies
     pub fn evaluate(&mut self, input: &serde_json::Value) -> Result<PolicyEvalResult> {
+        // Convert serde_json::Value to regorus::Value
+        let input_value = regorus::Value::from_json_str(&input.to_string()).map_err(|e| {
+            GuardRailError::PolicyEvaluation(format!("Failed to parse input: {}", e))
+        })?;
+
         // Set the input for evaluation
-        self.engine
-            .set_input(input.clone())
-            .map_err(|e| GuardRailError::PolicyEvaluation(format!("Failed to set input: {}", e)))?;
+        self.engine.set_input(input_value);
 
         // Query for the decision
         // Default policy structure expects: data.guardrail.decision
         let query = "data.guardrail";
-        
-        let results = self.engine
+
+        let results = self
+            .engine
             .eval_query(query.to_string(), false)
             .map_err(|e| GuardRailError::PolicyEvaluation(format!("Failed to evaluate: {}", e)))?;
 
         // Parse the results
         let decision = self.parse_decision(&results)?;
-        
+
         Ok(decision)
     }
 
@@ -89,48 +102,89 @@ impl PolicyEngine {
         let mut required_approvers: Vec<String> = Vec::new();
 
         for result in results.result.iter() {
-            if let Some(bindings) = result.bindings.as_ref() {
-                // Check for deny
-                if let Some(deny) = bindings.get("deny") {
-                    if let Some(arr) = deny.as_array() {
+            // In regorus 0.2, bindings is a Value directly, not Option
+            let bindings = &result.bindings;
+
+            // Check for deny - try to get as object first
+            if let Ok(obj) = bindings.as_object() {
+                if let Some(deny) = obj.get(&regorus::Value::String("deny".into())) {
+                    if let Ok(arr) = deny.as_array() {
                         if !arr.is_empty() {
                             decision = Decision::Deny;
                             for reason in arr {
-                                if let Some(s) = reason.as_str() {
+                                if let Ok(s) = reason.as_string() {
                                     reasons.push(s.to_string());
                                 }
                             }
                         }
-                    } else if deny.as_bool() == Some(true) {
+                    } else if matches!(deny.as_bool(), Ok(true)) {
                         decision = Decision::Deny;
                     }
                 }
 
-                // Check for require_approval
-                if let Some(approval) = bindings.get("require_approval") {
-                    if let Some(arr) = approval.as_array() {
+                if let Some(approval) = obj.get(&regorus::Value::String("require_approval".into()))
+                {
+                    if let Ok(arr) = approval.as_array() {
                         if !arr.is_empty() && decision != Decision::Deny {
                             decision = Decision::RequireApproval;
                             for approver in arr {
-                                if let Some(s) = approver.as_str() {
+                                if let Ok(s) = approver.as_string() {
                                     required_approvers.push(s.to_string());
                                 }
                             }
                         }
-                    } else if approval.as_bool() == Some(true) && decision != Decision::Deny {
+                    } else if matches!(approval.as_bool(), Ok(true)) && decision != Decision::Deny {
                         decision = Decision::RequireApproval;
                     }
                 }
 
-                // Check for reasons
-                if let Some(r) = bindings.get("reasons") {
-                    if let Some(arr) = r.as_array() {
+                if let Some(r) = obj.get(&regorus::Value::String("reasons".into())) {
+                    if let Ok(arr) = r.as_array() {
                         for reason in arr {
-                            if let Some(s) = reason.as_str() {
+                            if let Ok(s) = reason.as_string() {
                                 if !reasons.contains(&s.to_string()) {
                                     reasons.push(s.to_string());
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            // Also check expressions for the evaluated value
+            for expr in &result.expressions {
+                if let Ok(obj) = expr.value.as_object() {
+                    if let Some(deny) = obj.get(&regorus::Value::String("deny".into())) {
+                        if let Ok(arr) = deny.as_array() {
+                            if !arr.is_empty() {
+                                decision = Decision::Deny;
+                                for reason in arr {
+                                    if let Ok(s) = reason.as_string() {
+                                        reasons.push(s.to_string());
+                                    }
+                                }
+                            }
+                        } else if matches!(deny.as_bool(), Ok(true)) {
+                            decision = Decision::Deny;
+                        }
+                    }
+
+                    if let Some(approval) =
+                        obj.get(&regorus::Value::String("require_approval".into()))
+                    {
+                        if let Ok(arr) = approval.as_array() {
+                            if !arr.is_empty() && decision != Decision::Deny {
+                                decision = Decision::RequireApproval;
+                                for approver in arr {
+                                    if let Ok(s) = approver.as_string() {
+                                        required_approvers.push(s.to_string());
+                                    }
+                                }
+                            }
+                        } else if matches!(approval.as_bool(), Ok(true))
+                            && decision != Decision::Deny
+                        {
+                            decision = Decision::RequireApproval;
                         }
                     }
                 }
@@ -198,6 +252,15 @@ async fn health(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     })
 }
 
+async fn live() -> impl IntoResponse {
+    Json(HealthResponse {
+        status: "healthy".to_string(),
+        service: "policy-engine".to_string(),
+        version: env!("CARGO_PKG_VERSION").to_string(),
+        loaded_policies: 0,
+    })
+}
+
 async fn create_policy(
     State(state): State<Arc<AppState>>,
     Json(req): Json<CreatePolicyRequest>,
@@ -205,8 +268,12 @@ async fn create_policy(
     match create_policy_impl(&state, req).await {
         Ok(policy) => (StatusCode::CREATED, Json(ApiResponse::success(policy))),
         Err(e) => {
-            let status = StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-            (status, Json(ApiResponse::<Policy>::error(e.error_code(), e.to_string())))
+            let status =
+                StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            (
+                status,
+                Json(ApiResponse::<Policy>::error(e.error_code(), e.to_string())),
+            )
         }
     }
 }
@@ -227,7 +294,15 @@ async fn create_policy_impl(state: &AppState, req: CreatePolicyRequest) -> Resul
         r#"
         INSERT INTO policies (id, name, description, version, rego_source, is_active, created_at, updated_at)
         VALUES ($1, $2, $3, $4, $5, true, $6, $6)
-        RETURNING id, name, description, version, rego_source, is_active, created_by, created_at, updated_at
+        RETURNING id,
+                  name,
+                  description,
+                  version,
+                  rego_source,
+                  is_active as "is_active!: bool",
+                  created_by as "created_by?: Uuid",
+                  created_at as "created_at!: DateTime<Utc>",
+                  updated_at as "updated_at!: DateTime<Utc>"
         "#,
         id,
         req.name,
@@ -263,8 +338,15 @@ async fn list_policies(
             (StatusCode::OK, Json(ApiResponse::success(response)))
         }
         Err(e) => {
-            let status = StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-            (status, Json(ApiResponse::<PaginatedResponse<Policy>>::error(e.error_code(), e.to_string())))
+            let status =
+                StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            (
+                status,
+                Json(ApiResponse::<PaginatedResponse<Policy>>::error(
+                    e.error_code(),
+                    e.to_string(),
+                )),
+            )
         }
     }
 }
@@ -278,7 +360,15 @@ async fn list_policies_impl(
     let policies = sqlx::query_as!(
         Policy,
         r#"
-        SELECT id, name, description, version, rego_source, is_active, created_by, created_at, updated_at
+        SELECT id,
+               name,
+               description,
+               version,
+               rego_source,
+               is_active as "is_active!: bool",
+               created_by as "created_by?: Uuid",
+               created_at as "created_at!: DateTime<Utc>",
+               updated_at as "updated_at!: DateTime<Utc>"
         FROM policies
         WHERE ($3::boolean = false OR is_active = true)
         ORDER BY created_at DESC
@@ -305,15 +395,16 @@ async fn list_policies_impl(
     Ok((policies, total))
 }
 
-async fn get_policy(
-    State(state): State<Arc<AppState>>,
-    Path(id): Path<Uuid>,
-) -> impl IntoResponse {
+async fn get_policy(State(state): State<Arc<AppState>>, Path(id): Path<Uuid>) -> impl IntoResponse {
     match get_policy_impl(&state.db, id).await {
         Ok(policy) => (StatusCode::OK, Json(ApiResponse::success(policy))),
         Err(e) => {
-            let status = StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-            (status, Json(ApiResponse::<Policy>::error(e.error_code(), e.to_string())))
+            let status =
+                StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            (
+                status,
+                Json(ApiResponse::<Policy>::error(e.error_code(), e.to_string())),
+            )
         }
     }
 }
@@ -322,7 +413,15 @@ async fn get_policy_impl(db: &PgPool, id: Uuid) -> Result<Policy> {
     let policy = sqlx::query_as!(
         Policy,
         r#"
-        SELECT id, name, description, version, rego_source, is_active, created_by, created_at, updated_at
+        SELECT id,
+               name,
+               description,
+               version,
+               rego_source,
+               is_active as "is_active!: bool",
+               created_by as "created_by?: Uuid",
+               created_at as "created_at!: DateTime<Utc>",
+               updated_at as "updated_at!: DateTime<Utc>"
         FROM policies
         WHERE id = $1
         "#,
@@ -342,8 +441,15 @@ async fn check_action(
     match check_action_impl(&state, req).await {
         Ok(decision) => (StatusCode::OK, Json(ApiResponse::success(decision))),
         Err(e) => {
-            let status = StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-            (status, Json(ApiResponse::<PolicyDecision>::error(e.error_code(), e.to_string())))
+            let status =
+                StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            (
+                status,
+                Json(ApiResponse::<PolicyDecision>::error(
+                    e.error_code(),
+                    e.to_string(),
+                )),
+            )
         }
     }
 }
@@ -352,7 +458,10 @@ async fn check_action_impl(state: &AppState, req: CheckActionRequest) -> Result<
     // Get identity with credentials
     let identity = sqlx::query!(
         r#"
-        SELECT id, identity_type as "identity_type: String", display_name, metadata
+        SELECT id,
+               identity_type as "identity_type: IdentityType",
+               display_name,
+               metadata
         FROM identities
         WHERE id = $1 AND is_active = true
         "#,
@@ -365,7 +474,7 @@ async fn check_action_impl(state: &AppState, req: CheckActionRequest) -> Result<
     // Get credentials for identity
     let credentials = sqlx::query!(
         r#"
-        SELECT credential_type as "credential_type: String", provider, value
+        SELECT credential_type as "credential_type: CredentialType", provider, value
         FROM credentials
         WHERE identity_id = $1
         "#,
@@ -415,23 +524,23 @@ async fn check_action_impl(state: &AppState, req: CheckActionRequest) -> Result<
 
     // Record decision in database
     if let Some(p) = &policy {
-        sqlx::query!(
+        sqlx::query(
             r#"
             INSERT INTO policy_decisions (id, identity_id, policy_id, policy_version, action_type, action_payload, context, decision, reasons, required_approvers, created_at)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8::decision, $9, $10, $11)
             "#,
-            decision_id,
-            req.identity_id,
-            p.id,
-            p.version,
-            format!("{:?}", req.action.action_type),
-            serde_json::to_value(&req.action)?,
-            serde_json::to_value(&req.context)?,
-            eval_result.decision.to_string(),
-            &eval_result.reasons,
-            &eval_result.required_approvers,
-            now,
         )
+        .bind(decision_id)
+        .bind(req.identity_id)
+        .bind(p.id)
+        .bind(p.version.clone())
+        .bind(format!("{:?}", req.action.action_type))
+        .bind(serde_json::to_value(&req.action)?)
+        .bind(serde_json::to_value(&req.context)?)
+        .bind(eval_result.decision)
+        .bind(&eval_result.reasons)
+        .bind(&eval_result.required_approvers)
+        .bind(now)
         .execute(&state.db)
         .await?;
     }
@@ -442,7 +551,10 @@ async fn check_action_impl(state: &AppState, req: CheckActionRequest) -> Result<
         reasons: eval_result.reasons,
         required_approvers: eval_result.required_approvers,
         policy_id: policy.as_ref().map(|p| p.id).unwrap_or(Uuid::nil()),
-        policy_version: policy.as_ref().map(|p| p.version.clone()).unwrap_or_default(),
+        policy_version: policy
+            .as_ref()
+            .map(|p| p.version.clone())
+            .unwrap_or_default(),
         evaluated_at: now,
     })
 }
@@ -455,8 +567,15 @@ async fn simulate_policy(
     match simulate_policy_impl(&state, id, req).await {
         Ok(result) => (StatusCode::OK, Json(ApiResponse::success(result))),
         Err(e) => {
-            let status = StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-            (status, Json(ApiResponse::<PolicyEvalResult>::error(e.error_code(), e.to_string())))
+            let status =
+                StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            (
+                status,
+                Json(ApiResponse::<PolicyEvalResult>::error(
+                    e.error_code(),
+                    e.to_string(),
+                )),
+            )
         }
     }
 }
@@ -493,8 +612,12 @@ async fn activate_policy(
     match activate_policy_impl(&state, id, true).await {
         Ok(policy) => (StatusCode::OK, Json(ApiResponse::success(policy))),
         Err(e) => {
-            let status = StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-            (status, Json(ApiResponse::<Policy>::error(e.error_code(), e.to_string())))
+            let status =
+                StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            (
+                status,
+                Json(ApiResponse::<Policy>::error(e.error_code(), e.to_string())),
+            )
         }
     }
 }
@@ -506,8 +629,12 @@ async fn deactivate_policy(
     match activate_policy_impl(&state, id, false).await {
         Ok(policy) => (StatusCode::OK, Json(ApiResponse::success(policy))),
         Err(e) => {
-            let status = StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-            (status, Json(ApiResponse::<Policy>::error(e.error_code(), e.to_string())))
+            let status =
+                StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            (
+                status,
+                Json(ApiResponse::<Policy>::error(e.error_code(), e.to_string())),
+            )
         }
     }
 }
@@ -521,7 +648,15 @@ async fn activate_policy_impl(state: &AppState, id: Uuid, active: bool) -> Resul
         UPDATE policies
         SET is_active = $2, updated_at = $3
         WHERE id = $1
-        RETURNING id, name, description, version, rego_source, is_active, created_by, created_at, updated_at
+        RETURNING id,
+                  name,
+                  description,
+                  version,
+                  rego_source,
+                  is_active as "is_active!: bool",
+                  created_by as "created_by?: Uuid",
+                  created_at as "created_at!: DateTime<Utc>",
+                  updated_at as "updated_at!: DateTime<Utc>"
         "#,
         id,
         active,
@@ -568,6 +703,8 @@ fn create_router(state: Arc<AppState>) -> Router {
     Router::new()
         // Health check
         .route("/health", get(health))
+        .route("/health/ready", get(health))
+        .route("/health/live", get(live))
         // Policy CRUD
         .route("/api/v1/policies", post(create_policy))
         .route("/api/v1/policies", get(list_policies))
@@ -601,8 +738,7 @@ async fn main() -> anyhow::Result<()> {
     dotenvy::dotenv().ok();
 
     // Database connection
-    let database_url = std::env::var("DATABASE_URL")
-        .expect("DATABASE_URL must be set");
+    let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
 
     let db = PgPoolOptions::new()
         .max_connections(10)
@@ -615,7 +751,10 @@ async fn main() -> anyhow::Result<()> {
     let engine = Arc::new(RwLock::new(PolicyEngine::new()));
 
     // Create app state
-    let state = Arc::new(AppState { db: db.clone(), engine });
+    let state = Arc::new(AppState {
+        db: db.clone(),
+        engine,
+    });
 
     // Load active policies
     reload_policies(&state).await?;
@@ -627,9 +766,9 @@ async fn main() -> anyhow::Result<()> {
     // Start server
     let port = std::env::var("PORT").unwrap_or_else(|_| "3002".to_string());
     let addr = format!("0.0.0.0:{}", port);
-    
+
     tracing::info!("Policy Engine listening on {}", addr);
-    
+
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     axum::serve(listener, app).await?;
 

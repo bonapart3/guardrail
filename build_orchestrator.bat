@@ -9,7 +9,7 @@ echo ║       Building GuardRail Orchestrator .exe                     ║
 echo ╚════════════════════════════════════════════════════════════════╝
 echo.
 
-REM Check for Python
+REM Check for Python    
 where python >nul 2>&1
 if %ERRORLEVEL% neq 0 (
     echo ERROR: Python not found. Please install Python 3.9+

@@ -119,7 +119,10 @@ impl GuardRailError {
     /// Get the HTTP status code for this error
     pub fn status_code(&self) -> u16 {
         match self {
-            Self::Authentication(_) | Self::InvalidToken(_) | Self::TokenExpired | Self::Unauthorized(_) => 401,
+            Self::Authentication(_)
+            | Self::InvalidToken(_)
+            | Self::TokenExpired
+            | Self::Unauthorized(_) => 401,
             Self::Authorization(_) => 403,
             Self::IdentityNotFound(_)
             | Self::PolicyNotFound(_)
@@ -127,7 +130,10 @@ impl GuardRailError {
             | Self::ApprovalNotFound(_)
             | Self::AnchorNotFound(_)
             | Self::NotFound(_) => 404,
-            Self::Validation(_) | Self::InvalidField { .. } | Self::InvalidInput(_) | Self::InvalidRego(_) => 400,
+            Self::Validation(_)
+            | Self::InvalidField { .. }
+            | Self::InvalidInput(_)
+            | Self::InvalidRego(_) => 400,
             Self::IdentityAlreadyExists(_)
             | Self::KeyAlreadyBound(_)
             | Self::ApprovalAlreadyProcessed
@@ -175,7 +181,6 @@ impl GuardRailError {
             Self::RateLimitExceeded => "RATE_LIMIT_EXCEEDED",
             Self::Conflict(_) => "RESOURCE_CONFLICT",
             Self::Json(_) => "JSON_ERROR",
-        }
         }
     }
 }

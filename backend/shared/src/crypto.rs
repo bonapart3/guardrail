@@ -2,8 +2,8 @@
 //!
 //! Includes hash chain implementation for tamper-evident event logging.
 
-use sha2::{Digest, Sha256};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 /// Genesis hash used as the first "previous hash" in the chain
 pub const GENESIS_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
@@ -155,8 +155,8 @@ pub fn generate_merkle_proof(hashes: &[String], target_index: usize) -> Option<M
     }
 
     while current_hashes.len() > 1 {
-        let sibling_index = if index % 2 == 0 { index + 1 } else { index - 1 };
-        let position = if index % 2 == 0 {
+        let sibling_index = if index.is_multiple_of(2) { index + 1 } else { index - 1 };
+        let position = if index.is_multiple_of(2) {
             ProofPosition::Right
         } else {
             ProofPosition::Left
@@ -218,11 +218,41 @@ mod tests {
 
     #[test]
     fn test_event_hash_chain() {
-        let hash1 = compute_event_hash(1, "POLICY_DECISION", "user1", "{}", GENESIS_HASH, "2024-01-01T00:00:00Z");
-        let hash2 = compute_event_hash(2, "POLICY_DECISION", "user2", "{}", &hash1, "2024-01-01T00:01:00Z");
-        
-        assert!(verify_event_hash(1, "POLICY_DECISION", "user1", "{}", GENESIS_HASH, "2024-01-01T00:00:00Z", &hash1));
-        assert!(verify_event_hash(2, "POLICY_DECISION", "user2", "{}", &hash1, "2024-01-01T00:01:00Z", &hash2));
+        let hash1 = compute_event_hash(
+            1,
+            "POLICY_DECISION",
+            "user1",
+            "{}",
+            GENESIS_HASH,
+            "2024-01-01T00:00:00Z",
+        );
+        let hash2 = compute_event_hash(
+            2,
+            "POLICY_DECISION",
+            "user2",
+            "{}",
+            &hash1,
+            "2024-01-01T00:01:00Z",
+        );
+
+        assert!(verify_event_hash(
+            1,
+            "POLICY_DECISION",
+            "user1",
+            "{}",
+            GENESIS_HASH,
+            "2024-01-01T00:00:00Z",
+            &hash1
+        ));
+        assert!(verify_event_hash(
+            2,
+            "POLICY_DECISION",
+            "user2",
+            "{}",
+            &hash1,
+            "2024-01-01T00:01:00Z",
+            &hash2
+        ));
     }
 
     #[test]

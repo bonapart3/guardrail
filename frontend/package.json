@@ -10,9 +10,8 @@
     "type-check": "tsc --noEmit"
   },
   "dependencies": {
-    "next": "14.2.0",
-    "react": "18.3.1",
-    "react-dom": "18.3.1",
+    "@hookform/resolvers": "^3.3.4",
+    "@monaco-editor/react": "^4.6.0",
     "@radix-ui/react-avatar": "^1.0.4",
     "@radix-ui/react-dialog": "^1.0.5",
     "@radix-ui/react-dropdown-menu": "^2.0.6",
@@ -32,17 +31,19 @@
     "clsx": "^2.1.0",
     "cmdk": "^1.0.0",
     "date-fns": "^3.6.0",
+    "framer-motion": "^11.0.0",
     "lucide-react": "^0.363.0",
+    "next": "^16.1.6",
     "next-auth": "^4.24.7",
     "next-themes": "^0.3.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
     "react-hook-form": "^7.51.0",
     "recharts": "^2.12.3",
     "tailwind-merge": "^2.2.2",
     "tailwindcss-animate": "^1.0.7",
-    "zustand": "^4.5.2",
     "zod": "^3.22.4",
-    "@hookform/resolvers": "^3.3.4",
-    "@monaco-editor/react": "^4.6.0"
+    "zustand": "^4.5.2"
   },
   "devDependencies": {
     "@types/node": "^20.11.0",
@@ -50,7 +51,7 @@
     "@types/react-dom": "^18.2.0",
     "autoprefixer": "^10.4.18",
     "eslint": "^8.57.0",
-    "eslint-config-next": "14.2.0",
+    "eslint-config-next": "^16.1.6",
     "postcss": "^8.4.35",
     "tailwindcss": "^3.4.1",
     "typescript": "^5.4.0"

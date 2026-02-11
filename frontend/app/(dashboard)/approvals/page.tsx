@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -29,11 +29,7 @@ export default function ApprovalsPage() {
   const [filter, setFilter] = useState<'PENDING' | 'APPROVED' | 'REJECTED' | 'all'>('PENDING');
   const [processingId, setProcessingId] = useState<string | null>(null);
 
-  useEffect(() => {
-    loadApprovals();
-  }, [filter]);
-
-  const loadApprovals = async () => {
+  const loadApprovals = useCallback(async () => {
     setLoading(true);
     const response = await api.listApprovals(
       1,
@@ -44,7 +40,11 @@ export default function ApprovalsPage() {
       setApprovals(response.data.items);
     }
     setLoading(false);
-  };
+  }, [filter]);
+
+  useEffect(() => {
+    loadApprovals();
+  }, [loadApprovals]);
 
   const handleApprove = async (id: string) => {
     if (!confirm('Are you sure you want to approve this action?')) return;

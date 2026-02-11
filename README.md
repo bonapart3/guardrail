@@ -257,9 +257,12 @@ decision = client.check_withdrawal(
 | Event write throughput | > 10,000/sec |
 | API availability | 99.9% |
 
-## 📄 License
+## 🤝 Contributing
+- See [CONTRIBUTING.md](CONTRIBUTING.md) for branch flow, required checks, and review expectations.
+- Our community standards follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-MIT License
+## 📄 License
+This project is licensed under the [MIT License](LICENSE).
 
 ---
 
