@@ -29,7 +29,7 @@ anyhow = "1.0"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 argon2 = "0.5"
-jsonwebtoken = "9.2"
+jsonwebtoken = "10.3"
 sha2 = "0.10"
 hex = "0.4"
 ethers = { version = "2.0", features = ["rustls"] }
