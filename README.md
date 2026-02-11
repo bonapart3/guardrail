@@ -4,7 +4,7 @@
 
 GuardRail provides enterprise-grade compliance infrastructure for exchanges, trading desks, RWA platforms, and prop shops operating in the crypto space. It combines identity management, policy-based access control, and immutable audit trails with on-chain anchoring.
 
-## 🎯 Core Features
+## Core Features
 
 ### Three Pillars
 
@@ -51,7 +51,7 @@ GuardRail provides enterprise-grade compliance infrastructure for exchanges, tra
                                                └─────────────────┘
 ```
 
-## 🚀 Quick Start
+## Quick Start
 
 ### Prerequisites
 
@@ -106,12 +106,7 @@ cd ../frontend && npm install && npm run dev
 ./scripts/logs.sh policy    # View policy engine logs
 ```
 
-### Default Credentials
-
-- **Email**: admin@guardrail.dev
-- **Password**: admin123
-
-## 📁 Project Structure
+## Project Structure
 
 ```
 guardrail/
