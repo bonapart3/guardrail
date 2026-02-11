@@ -36,7 +36,7 @@ ethers = { version = "2.0", features = ["rustls"] }
 solana-sdk = "3.0"
 solana-client = "1.18"
 anchor-client = "0.29"
-regorus = "0.2"
+regorus = "0.9"
 dotenvy = "0.15"
 config = "0.14"
 redis = { version = "0.23", features = ["tokio-comp"] }
