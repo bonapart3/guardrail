@@ -1,4 +1,4 @@
-# GuardRail
+# Veridicus-GuardRails
 
 **Risk and Control Layer for AI/Automated Crypto Money Movement**
 
