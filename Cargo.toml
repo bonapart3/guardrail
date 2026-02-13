@@ -23,7 +23,7 @@ tokio = { version = "1.35", features = ["full"] }
 axum = { version = "0.7", features = ["macros"] }
 axum-extra = { version = "0.9", features = ["typed-header"] }
 tower = { version = "0.4", features = ["full"] }
-tower-http = { version = "0.5", features = ["cors", "trace", "compression-gzip", "limit"] }
+tower-http = { version = "0.6", features = ["cors", "trace", "compression-gzip", "limit"] }
 
 # Database (use rustls to avoid native OpenSSL toolchain requirements)
 sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "postgres", "uuid", "chrono", "json"] }
