@@ -533,7 +533,7 @@ fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/v1/identities/:id/credentials", post(add_credential))
         .with_state(state)
         .layer(TraceLayer::new_for_http())
-        .layer(CorsLayer::permissive())
+
 }
 
 // ============================================================================

@@ -1,0 +1,136 @@
+name: Security Checks
+
+on:
+  push:
+    branches: [main, develop, feat/security-upgrades]
+  pull_request:
+    branches: [main, develop]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  miri:
+    name: Miri (Undefined Behavior Detection)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Install Rust nightly
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: miri
+      
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/registry
+          key: ${{ runner.os }}-cargo-registry-${{ hashFiles('**/Cargo.lock') }}
+      
+      - name: Run Miri on identity-service
+        working-directory: backend
+        run: cargo miri test --package identity-service
+        continue-on-error: true
+      
+      - name: Run Miri on policy-engine
+        working-directory: backend
+        run: cargo miri test --package policy-engine
+        continue-on-error: true
+      
+      - name: Run Miri on chain-anchor
+        working-directory: backend
+        run: cargo miri test --package chain-anchor
+        continue-on-error: true
+
+  fuzz:
+    name: Fuzzing (Edge Case Discovery)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Install Rust nightly
+        uses: dtolnay/rust-toolchain@nightly
+      
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz
+      
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/registry
+          key: ${{ runner.os }}-cargo-registry-${{ hashFiles('**/Cargo.lock') }}
+      
+      - name: Fuzz policy evaluation (5 min)
+        working-directory: backend/fuzz
+        run: cargo fuzz run policy_eval -- -max_total_time=300 -rss_limit_mb=2048
+        continue-on-error: true
+      
+      - name: Fuzz Solana anchoring (5 min)
+        working-directory: backend/fuzz
+        run: cargo fuzz run solana_anchor -- -max_total_time=300 -rss_limit_mb=2048
+        continue-on-error: true
+      
+      - name: Fuzz VC verification (5 min)
+        working-directory: backend/fuzz
+        run: cargo fuzz run vc_verification -- -max_total_time=300 -rss_limit_mb=2048
+        continue-on-error: true
+      
+      - name: Upload fuzzing artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-artifacts
+          path: backend/fuzz/fuzz/artifacts/
+
+  clippy:
+    name: Clippy (Linting)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/registry
+          key: ${{ runner.os }}-cargo-registry-${{ hashFiles('**/Cargo.lock') }}
+      
+      - name: Run Clippy
+        working-directory: backend
+        run: cargo clippy --all-targets --all-features -- -D warnings
+
+  audit:
+    name: Dependency Audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Install cargo-audit
+        run: cargo install cargo-audit
+      
+      - name: Run security audit
+        working-directory: backend
+        run: cargo audit
+
+  bloat-check:
+    name: Binary Size Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+      
+      - name: Install cargo-bloat
+        run: cargo install cargo-bloat
+      
+      - name: Check binary bloat
+        working-directory: backend
+        run: |
+          cargo bloat --release --package identity-service -n 20
+          cargo bloat --release --package policy-engine -n 20
+          cargo bloat --release --package chain-anchor -n 20

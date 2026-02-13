@@ -925,7 +925,7 @@ fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/v1/ledger/export", post(export_events))
         .with_state(state)
         .layer(TraceLayer::new_for_http())
-        .layer(CorsLayer::permissive())
+
 }
 
 // ============================================================================

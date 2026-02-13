@@ -10,12 +10,12 @@ services:
       POSTGRES_PASSWORD: guardrail_dev
       POSTGRES_DB: guardrail
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./scripts/init.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U guardrail"]
+      test: [ "CMD-SHELL", "pg_isready -U guardrail" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -25,11 +25,11 @@ services:
     image: redis:7-alpine
     container_name: guardrail-redis
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: [ "CMD", "redis-cli", "ping" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -39,7 +39,7 @@ services:
     image: openpolicyagent/opa:latest-rootless
     container_name: guardrail-opa
     ports:
-      - "8181:8181"
+      - "127.0.0.1:8181:8181"
     command:
       - "run"
       - "--server"
@@ -48,7 +48,7 @@ services:
     volumes:
       - ./backend/policy-engine/policies:/policies
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8181/health"]
+      test: [ "CMD", "wget", "-q", "--spider", "http://localhost:8181/health" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -65,7 +65,7 @@ services:
       PORT: 3001
       RUST_LOG: debug
     ports:
-      - "3001:3001"
+      - "127.0.0.1:3001:3001"
     depends_on:
       postgres:
         condition: service_healthy
@@ -85,7 +85,7 @@ services:
       PORT: 3002
       RUST_LOG: debug
     ports:
-      - "3002:3002"
+      - "127.0.0.1:3002:3002"
     depends_on:
       postgres:
         condition: service_healthy
@@ -106,7 +106,7 @@ services:
       PORT: 3003
       RUST_LOG: debug
     ports:
-      - "3003:3003"
+      - "127.0.0.1:3003:3003"
     depends_on:
       postgres:
         condition: service_healthy
@@ -128,7 +128,7 @@ services:
       ETHEREUM_RPC_URL: ${ETHEREUM_RPC_URL:-}
       SOLANA_RPC_URL: ${SOLANA_RPC_URL:-https://api.devnet.solana.com}
     ports:
-      - "3004:3004"
+      - "127.0.0.1:3004:3004"
     depends_on:
       postgres:
         condition: service_healthy
@@ -159,6 +159,7 @@ services:
 
   # Frontend Console
   frontend:
+    platform: linux/amd64
     build:
       context: ./frontend
       dockerfile: Dockerfile

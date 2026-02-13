@@ -1116,7 +1116,6 @@ fn create_router(state: Arc<AppState>, cors_allowed_origins: Vec<http::HeaderVal
         .route("/api/v1/check", post(check_action))
         .with_state(state)
         .layer(TraceLayer::new_for_http())
-        .layer(CorsLayer::new().allow_origin(cors_allowed_origins))
 }
 
 // ============================================================================

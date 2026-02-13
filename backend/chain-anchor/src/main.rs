@@ -927,7 +927,7 @@ fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/v1/anchors/:id/retry", post(retry_batch))
         .with_state(state)
         .layer(TraceLayer::new_for_http())
-        .layer(CorsLayer::permissive())
+
 }
 
 // ============================================================================
