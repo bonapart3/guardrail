@@ -23,17 +23,9 @@ class ApiClient {
 
   setToken(token: string | null) {
     this.token = token;
-    if (token) {
-      localStorage.setItem('guardrail_token', token);
-    } else {
-      localStorage.removeItem('guardrail_token');
-    }
   }
 
   getToken(): string | null {
-    if (!this.token && typeof window !== 'undefined') {
-      this.token = localStorage.getItem('guardrail_token');
-    }
     return this.token;
   }
 

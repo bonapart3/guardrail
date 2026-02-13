@@ -2,9 +2,9 @@
 
 This is the fastest, repeatable path to stand up GuardRail for a pilot on your domains:
 
-- API at `https://api.veridicus.io`
-- Console at `https://console.veridicus.io`
-- Optional vanity/on-chain pointer at `veridicus.sol` (no config change needed unless you publish proofs there).
+- API at `https://api.guardrail.dev`
+- Console at `https://console.guardrail.dev`
+- Optional vanity/on-chain pointer at `guardrail.sol` (no config change needed unless you publish proofs there).
 
 Below are the steps, env values to fill, and the exact commands to run.
 
@@ -17,7 +17,7 @@ Below are the steps, env values to fill, and the exact commands to run.
 - Node.js 20+ (for Next.js console).
 - Rust toolchain 1.75+.
 - OpenSSL installed (on Windows set `OPENSSL_DIR`, `OPENSSL_LIB_DIR`, `OPENSSL_INCLUDE_DIR`, `OPENSSL_NO_VENDOR=1`).
-- Cloudflare DNS access for `veridicus.io`.
+- Cloudflare DNS access for `guardrail.dev`.
 
 ## 2) Environment (.env)
 
@@ -29,8 +29,8 @@ Required (replace the placeholders):
 - `REDIS_URL=redis://<host>:6379`
 - `JWT_SECRET=` 32+ random chars
 - `NEXTAUTH_SECRET=` 32+ random chars
-- `NEXT_PUBLIC_API_URL=https://api.veridicus.io`
-- `NEXTAUTH_URL=https://console.veridicus.io`
+- `NEXT_PUBLIC_API_URL=https://api.guardrail.dev`
+- `NEXTAUTH_URL=https://console.guardrail.dev`
 - `IDENTITY_SERVICE_URL=http://identity:3001` (or `http://localhost:3001` if running everything on one box)
 - `POLICY_ENGINE_URL=http://policy:3002`
 - `MOVEMENT_LEDGER_URL=http://ledger:3003`
@@ -85,18 +85,18 @@ Ensure service URLs in `.env` point to the compose service names (see Section 2)
 
 Add the following records (orange-cloud off while testing):
 
-- `api.veridicus.io` → your API host/IP (A/AAAA or CNAME)
-- `console.veridicus.io` → your frontend host/IP (A/AAAA or CNAME)
+- `api.guardrail.dev` → your API host/IP (A/AAAA or CNAME)
+- `console.guardrail.dev` → your frontend host/IP (A/AAAA or CNAME)
 Update `.env` to match:
-- `NEXT_PUBLIC_API_URL=https://api.veridicus.io`
-- `NEXTAUTH_URL=https://console.veridicus.io`
+- `NEXT_PUBLIC_API_URL=https://api.guardrail.dev`
+- `NEXTAUTH_URL=https://console.guardrail.dev`
 If you front with Cloudflare, keep origin restricted and add TLS (letsencrypt or Cloudflare cert).
 
 ## 6) CORS & allowed hosts
 
 In the API gateway config (.env):
 
-- Add `CORS_ALLOWED_ORIGINS=https://console.veridicus.io,https://api.veridicus.io` (if you add this var we will wire it; currently we allow Any—tightening is recommended).
+- Add `CORS_ALLOWED_ORIGINS=https://console.guardrail.dev,https://api.guardrail.dev` (if you add this var we will wire it; currently we allow Any—tightening is recommended).
 
 ## 7) Auth choices (no external middleware needed)
 
@@ -136,8 +136,8 @@ npm run start -- --hostname 0.0.0.0 --port 3010
 
 Reverse-proxy (nginx/Caddy) routes:
 
-- `https://api.veridicus.io/*` → api-gateway :3000
-- `https://console.veridicus.io/*` → Next.js :3010
+- `https://api.guardrail.dev/*` → api-gateway :3000
+- `https://console.guardrail.dev/*` → Next.js :3010
 
 ## 10) Safety checklist before go-live
 
@@ -145,7 +145,7 @@ Reverse-proxy (nginx/Caddy) routes:
 - Rate limiting enabled (env values set).
 - HTTPS terminates at Cloudflare or your proxy; HTTP blocked.
 - DB backups enabled; Postgres user not `postgres` in prod.
-- CORS locked to `console.veridicus.io`.
+- CORS locked to `console.guardrail.dev`.
 - `LOG_FORMAT=json` and Sentry/Prometheus wired if possible.
 
 ## 11) Nice-to-haves (future)

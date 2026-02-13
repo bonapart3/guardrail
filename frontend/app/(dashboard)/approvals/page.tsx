@@ -11,7 +11,6 @@ import {
   AlertTriangle,
   User,
   DollarSign,
-  ArrowRight,
 } from 'lucide-react';
 import api from '@/lib/api';
 import {
@@ -22,6 +21,7 @@ import {
   truncateAddress,
 } from '@/lib/utils';
 import type { Approval } from '@/types';
+import { useMemo } from 'react';
 
 export default function ApprovalsPage() {
   const [approvals, setApprovals] = useState<Approval[]>([]);
@@ -45,6 +45,12 @@ export default function ApprovalsPage() {
   useEffect(() => {
     loadApprovals();
   }, [loadApprovals]);
+
+  const handleCopy = useCallback((text: string) => {
+    navigator?.clipboard?.writeText(text).catch(() => {
+      /* noop */
+    });
+  }, []);
 
   const handleApprove = async (id: string) => {
     if (!confirm('Are you sure you want to approve this action?')) return;
@@ -131,6 +137,8 @@ export default function ApprovalsPage() {
             const isPending = approval.status === 'PENDING';
             const isExpired =
               isPending && new Date(approval.expires_at) < new Date();
+            const reasons: string[] = action?.reasons || [];
+            const requiredApprovers: string[] = action?.required_approvers || [];
 
             return (
               <Card
@@ -203,6 +211,48 @@ export default function ApprovalsPage() {
                           </p>
                           <Badge variant="outline">{approval.required_role}</Badge>
                         </div>
+                        <div>
+                          <p className="text-xs text-gray-500 uppercase">
+                            Required Approvers
+                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            {(requiredApprovers.length ? requiredApprovers : [approval.required_role]).map((role) => (
+                              <Badge key={role} variant="secondary">
+                                {role}
+                              </Badge>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="lg:col-span-2">
+                          <p className="text-xs text-gray-500 uppercase flex items-center gap-2">
+                            Decision ID
+                            <button
+                              type="button"
+                              onClick={() => handleCopy(approval.decision_id)}
+                              className="text-xs text-indigo-600 hover:underline"
+                            >
+                              Copy
+                            </button>
+                          </p>
+                          <p className="font-mono text-sm text-gray-900 break-all">
+                            {approval.decision_id}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-4 rounded-lg border border-gray-100 bg-gray-50 p-4">
+                        <p className="text-xs uppercase text-gray-500">Reasons</p>
+                        {reasons.length > 0 ? (
+                          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-gray-800">
+                            {reasons.map((reason: string) => (
+                              <li key={reason}>{reason}</li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="mt-2 text-sm text-gray-500">
+                            No explicit reasons attached to this decision.
+                          </p>
+                        )}
                       </div>
 
                       {approval.status !== 'PENDING' && (

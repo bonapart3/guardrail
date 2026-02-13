@@ -21,10 +21,11 @@ use serde::{Deserialize, Serialize};
 use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;
 use std::collections::HashMap;
+use std::str::FromStr;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::Mutex;
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::CorsLayer;
 use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
@@ -53,6 +54,7 @@ pub struct GatewayConfig {
     pub rate_limit_requests: u32,
     pub rate_limit_window_secs: u64,
     pub max_body_bytes: usize,
+    pub cors_allowed_origins: Vec<header::HeaderValue>,
 }
 
 // ============================================================================
@@ -867,6 +869,8 @@ fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/v1/policies", any(handle_policy))
         .route("/api/v1/policies/*path", any(handle_policy))
         .route("/api/v1/check", any(handle_policy))
+        .route("/api/v1/approvals", any(handle_policy))
+        .route("/api/v1/approvals/*path", any(handle_policy))
         // Movement ledger routes
         .route("/api/v1/events", any(handle_ledger))
         .route("/api/v1/events/*path", any(handle_ledger))
@@ -881,7 +885,7 @@ fn create_router(state: Arc<AppState>) -> Router {
 
     // CORS configuration
     let cors = CorsLayer::new()
-        .allow_origin(Any)
+        .allow_origin(config.cors_allowed_origins.clone())
         .allow_methods([
             Method::GET,
             Method::POST,
@@ -963,6 +967,22 @@ async fn main() -> anyhow::Result<()> {
             .ok()
             .and_then(|s| s.parse().ok())
             .unwrap_or(2_000_000), // 2 MB default
+        cors_allowed_origins: std::env::var("CORS_ALLOWED_ORIGINS")
+            .ok()
+            .map(|v| {
+                v.split(',')
+                    .filter_map(|s| header::HeaderValue::from_str(s.trim()).ok())
+                    .collect::<Vec<_>>()
+            })
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| {
+                vec![
+                    header::HeaderValue::from_static("https://console.guardrail.dev"),
+                    header::HeaderValue::from_static("https://api.guardrail.dev"),
+                    header::HeaderValue::from_static("http://localhost:3000"),
+                    header::HeaderValue::from_static("http://localhost:3010"),
+                ]
+            }),
     });
 
     // HTTP client for proxying
