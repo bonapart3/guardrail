@@ -3,6 +3,14 @@ name = "policy-engine"
 version.workspace = true
 edition.workspace = true
 
+[lib]
+name = "policy_engine"
+path = "src/lib.rs"
+
+[features]
+default = []
+wasm-policies = ["dep:wasmtime"]
+
 [dependencies]
 guardrail-shared = { path = "../shared" }
 serde = { workspace = true }
@@ -20,3 +28,4 @@ tower-http = { version = "0.5", features = ["cors", "trace"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 dotenvy = "0.15"
 regorus = "0.9"
+wasmtime = { version = "26", optional = true }

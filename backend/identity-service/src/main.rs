@@ -23,6 +23,8 @@ use tower_http::trace::TraceLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 use uuid::Uuid;
 
+mod vc;
+
 // ============================================================================
 // Application State
 // ============================================================================
@@ -58,6 +60,12 @@ pub struct AddCredentialRequest {
     pub provider: String,
     pub value: serde_json::Value,
     pub expires_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct PolicyAttributesRequest {
+    /// Optional Verifiable Presentation for privacy-preserving path (BBS+ selective disclosure).
+    pub presentation: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Serialize)]
@@ -510,6 +518,86 @@ async fn add_credential_impl(
     Ok(credential)
 }
 
+async fn get_policy_attributes(
+    State(state): State<Arc<AppState>>,
+    Path(identity_id): Path<Uuid>,
+    Json(req): Json<PolicyAttributesRequest>,
+) -> impl IntoResponse {
+    match get_policy_attributes_impl(&state.db, identity_id, req).await {
+        Ok(attrs) => (StatusCode::OK, Json(ApiResponse::success(attrs))),
+        Err(e) => {
+            let status =
+                StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            (
+                status,
+                Json(ApiResponse::<vc::PolicyAttributes>::error(
+                    e.error_code(),
+                    e.to_string(),
+                )),
+            )
+        }
+    }
+}
+
+async fn get_policy_attributes_impl(
+    db: &PgPool,
+    identity_id: Uuid,
+    req: PolicyAttributesRequest,
+) -> Result<vc::PolicyAttributes> {
+    let _ = get_identity_impl(db, identity_id).await?;
+
+    #[cfg(feature = "vc-credentials")]
+    if let Some(presentation) = req.presentation {
+        for vc in presentation
+            .get("verifiableCredential")
+            .and_then(|v| v.as_array())
+            .unwrap_or(&[])
+        {
+            if !vc::verify_credential(vc.clone()).await.unwrap_or(false) {
+                return Err(GuardRailError::InvalidInput(
+                    "Verifiable presentation contains invalid credential".to_string(),
+                ));
+            }
+        }
+        return vc::presentation_to_policy_attributes(&presentation);
+    }
+    #[cfg(feature = "vc-credentials")]
+    tracing::warn!("full disclosure used for policy attributes (no VP provided)");
+
+    // Legacy: build from stored credentials (full disclosure for policy)
+    let credentials = sqlx::query!(
+        r#"
+        SELECT credential_type as "credential_type: CredentialType", value
+        FROM credentials
+        WHERE identity_id = $1
+        "#,
+        identity_id,
+    )
+    .fetch_all(db)
+    .await?;
+
+    let mut kyc_level = None;
+    let mut roles = Vec::new();
+    let mut extra = serde_json::Map::new();
+    for c in credentials {
+        if let Some(v) = &c.value {
+            if let Some(lvl) = v.get("kyc_level").and_then(|x| x.as_u64()) {
+                kyc_level = Some(lvl as u8);
+            }
+            if let Some(r) = v.get("role").and_then(|x| x.as_str()) {
+                roles.push(r.to_string());
+            }
+            extra.insert(c.credential_type.to_string(), v.clone());
+        }
+    }
+    Ok(vc::PolicyAttributes {
+        kyc_level,
+        age_verified: None,
+        roles,
+        extra: serde_json::Value::Object(extra),
+    })
+}
+
 // ============================================================================
 // Router
 // ============================================================================
@@ -531,6 +619,7 @@ fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/v1/identities/:id/keys/:key_id", delete(detach_key))
         // Credential management
         .route("/api/v1/identities/:id/credentials", post(add_credential))
+        .route("/api/v1/identities/:id/credentials/policy-attributes", post(get_policy_attributes))
         .with_state(state)
         .layer(TraceLayer::new_for_http())
 

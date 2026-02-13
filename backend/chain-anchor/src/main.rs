@@ -17,7 +17,8 @@ use ethers::{
     types::Address,
 };
 use guardrail_shared::{
-    AnchorBatch, AnchorStatus, ApiResponse, GuardRailError, PaginatedResponse, Result,
+    verify_merkle_proof, AnchorBatch, AnchorStatus, ApiResponse, GuardRailError, MerkleProof,
+    PaginatedResponse, ProofElement, ProofPosition, Result,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -69,7 +70,7 @@ impl Default for AnchorConfig {
         Self {
             batch_size: 1000,
             anchor_interval_secs: 3600, // 1 hour
-            ethereum_enabled: false,
+            ethereum_enabled: false,   // Base off by default; set ETHEREUM_ENABLED=true for dual-chain
             solana_enabled: false,
             ethereum_rpc_url: None,
             ethereum_contract_address: None,
@@ -149,6 +150,22 @@ pub struct AnchorResult {
     pub ethereum_tx_hash: Option<String>,
     pub solana_tx_signature: Option<String>,
     pub status: AnchorStatus,
+}
+
+/// Request to verify an event's inclusion in an anchored batch (for auditors).
+#[derive(Debug, Deserialize)]
+pub struct VerifyProofRequest {
+    pub batch_id: Uuid,
+    pub event_hash: String,
+    pub proof_hashes: Vec<ProofElement>,
+}
+
+/// Response for verify_proof (exposed via SDK for light-client verifiability).
+#[derive(Debug, Serialize)]
+pub struct VerifyProofResponse {
+    pub verified: bool,
+    pub batch_id: Uuid,
+    pub merkle_root: String,
 }
 
 // ============================================================================
@@ -242,14 +259,35 @@ async fn anchor_to_ethereum(
     Ok((tx_hash, block_number))
 }
 
-/// Anchor to Solana
+#[cfg(feature = "compressed-nfts")]
+async fn anchor_to_solana_compressed(
+    _solana: &SolanaAnchor,
+    _merkle_root: &str,
+    _batch_id: &Uuid,
+    _event_count: u32,
+) -> Result<(String, i64)> {
+    // Use mpl-bubblegum / spl-account-compression to store root in compressed tree (~0.0001 SOL/tx).
+    // Requires CONFIG_COMPRESSION_TREE_PUBKEY and tree authority; extend IDL for root batches.
+    Err(GuardRailError::ChainAnchor(
+        "compressed-nfts: set CONFIG_COMPRESSION_TREE_PUBKEY and tree signer".into(),
+    ))
+}
+
+/// Anchor to Solana (raw program or compressed mint when compressed-nfts enabled)
 async fn anchor_to_solana(
     solana: &SolanaAnchor,
     merkle_root: &str,
     batch_id: &Uuid,
     event_count: u32,
 ) -> Result<(String, i64)> {
-    // Build instruction data
+    #[cfg(feature = "compressed-nfts")]
+    if let Ok((sig, slot)) =
+        anchor_to_solana_compressed(solana, merkle_root, batch_id, event_count).await
+    {
+        return Ok((sig, slot));
+    }
+
+    // Build instruction data (standard path)
     // Format: [discriminator(8)] [merkle_root(32)] [batch_id(16)] [event_count(4)]
     let mut data = Vec::with_capacity(60);
 
@@ -743,6 +781,53 @@ async fn trigger_anchor(
     }
 }
 
+async fn verify_proof(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<VerifyProofRequest>,
+) -> impl IntoResponse {
+    match verify_proof_impl(&state.db, &req).await {
+        Ok(res) => (StatusCode::OK, Json(ApiResponse::success(res))),
+        Err(e) => {
+            let status =
+                StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            (
+                status,
+                Json(ApiResponse::<VerifyProofResponse>::error(
+                    e.error_code(),
+                    e.to_string(),
+                )),
+            )
+        }
+    }
+}
+
+async fn verify_proof_impl(db: &PgPool, req: &VerifyProofRequest) -> Result<VerifyProofResponse> {
+    let batch = sqlx::query!(
+        r#"
+        SELECT id, merkle_root
+        FROM anchor_batches
+        WHERE id = $1 AND status = 'CONFIRMED'
+        "#,
+        req.batch_id,
+    )
+    .fetch_optional(db)
+    .await?
+    .ok_or_else(|| GuardRailError::NotFound(format!("Batch {} not found or not confirmed", req.batch_id)))?;
+
+    let proof = MerkleProof {
+        event_hash: req.event_hash.clone(),
+        proof_hashes: req.proof_hashes.clone(),
+        merkle_root: batch.merkle_root.clone(),
+    };
+    let verified = verify_merkle_proof(&proof);
+
+    Ok(VerifyProofResponse {
+        verified,
+        batch_id: req.batch_id,
+        merkle_root: batch.merkle_root,
+    })
+}
+
 async fn retry_batch(
     State(state): State<Arc<AppState>>,
     Path(id): Path<Uuid>,
@@ -924,10 +1009,66 @@ fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/v1/anchors/:id", get(get_batch))
         // Manual operations
         .route("/api/v1/anchors/trigger", post(trigger_anchor))
+        .route("/api/v1/anchors/verify-proof", post(verify_proof))
         .route("/api/v1/anchors/:id/retry", post(retry_batch))
         .with_state(state)
         .layer(TraceLayer::new_for_http())
 
+}
+
+// ============================================================================
+// Offline verify-proof CLI (for auditors; no DB required)
+// ============================================================================
+
+fn run_verify_proof_cli(args: &[String]) -> bool {
+    let mut event_hash = String::new();
+    let mut merkle_root = String::new();
+    let mut proof_json = String::new();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--event-hash" => {
+                i += 1;
+                if i < args.len() {
+                    event_hash = args[i].clone();
+                }
+            }
+            "--merkle-root" => {
+                i += 1;
+                if i < args.len() {
+                    merkle_root = args[i].clone();
+                }
+            }
+            "--proof" => {
+                i += 1;
+                if i < args.len() {
+                    proof_json = args[i].clone();
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    if event_hash.is_empty() || merkle_root.is_empty() || proof_json.is_empty() {
+        eprintln!("Usage: chain-anchor verify-proof --event-hash <HASH> --merkle-root <ROOT> --proof '<JSON>'");
+        eprintln!("  Proof JSON: [{{\"hash\":\"...\",\"position\":\"Left\"}}, ...]");
+        return false;
+    }
+    let proof_hashes: Vec<ProofElement> = match serde_json::from_str(&proof_json) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("Invalid proof JSON: {}", e);
+            return false;
+        }
+    };
+    let proof = MerkleProof {
+        event_hash,
+        proof_hashes,
+        merkle_root,
+    };
+    let verified = verify_merkle_proof(&proof);
+    println!("verified={}", verified);
+    true
 }
 
 // ============================================================================
@@ -936,6 +1077,11 @@ fn create_router(state: Arc<AppState>) -> Router {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(|a| a.as_str()) == Some("verify-proof") {
+        std::process::exit(if run_verify_proof_cli(&args[2..]) { 0 } else { 1 });
+    }
+
     // Initialize tracing
     tracing_subscriber::registry()
         .with(

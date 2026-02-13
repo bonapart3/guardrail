@@ -11,6 +11,7 @@ uuid = { version = "1.6", features = ["v4"] }
 
 # Link to workspace crates
 guardrail-shared = { path = "../shared" }
+policy-engine = { path = "../policy-engine", features = [] }
 
 [[bin]]
 name = "policy_eval"

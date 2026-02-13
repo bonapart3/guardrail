@@ -1,6 +1,8 @@
 //! GuardRail Policy Engine
 //!
-//! Evaluates actions against Rego policies using the regorus engine.
+//! Evaluates actions against Rego policies. When POLICY_WASM_PATH is set and
+//! the wasm-policies feature is enabled, uses in-process Wasmtime (eWASM) for
+//! sandboxed evaluation; otherwise uses regorus (in-process Rego) as fallback.
 
 use axum::{
     extract::{Path, Query, State},
@@ -22,6 +24,8 @@ use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;
 use std::sync::Arc;
 use tokio::sync::RwLock;
+
+use policy_engine::wasm_runtime::{WasmEvalResult, WasmPolicyEngine};
 use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
@@ -37,10 +41,12 @@ pub struct AppState {
     pub engine: Arc<RwLock<PolicyEngine>>,
 }
 
-/// Policy engine wrapper around regorus
+/// Policy engine: optional in-process WASM (primary) + regorus fallback.
 pub struct PolicyEngine {
     engine: Engine,
     loaded_policies: Vec<Uuid>,
+    /// When set, eval uses WASM first (shadow mode: regorus still available for comparison).
+    pub wasm_engine: Option<WasmPolicyEngine>,
 }
 
 impl Default for PolicyEngine {
@@ -54,7 +60,15 @@ impl PolicyEngine {
         Self {
             engine: Engine::new(),
             loaded_policies: Vec::new(),
+            wasm_engine: None,
         }
+    }
+
+    /// Load pre-compiled WASM policy module (e.g. from `opa build --target wasm`).
+    pub fn with_wasm(mut self, wasm_bytes: Vec<u8>) -> Result<Self> {
+        let wasm_engine = WasmPolicyEngine::new(&wasm_bytes)?;
+        self.wasm_engine = Some(wasm_engine);
+        Ok(self)
     }
 
     /// Load a policy into the engine
@@ -72,29 +86,32 @@ impl PolicyEngine {
         Ok(())
     }
 
-    /// Evaluate an action against loaded policies
+    /// Evaluate an action against loaded policies. Uses WASM when loaded (in-process);
+    /// otherwise regorus. In dev, both paths can be compared (shadow mode).
     pub fn evaluate(&mut self, input: &serde_json::Value) -> Result<PolicyEvalResult> {
-        // Convert serde_json::Value to regorus::Value
+        if let Some(ref wasm) = self.wasm_engine {
+            let r: WasmEvalResult = wasm.evaluate(input)?;
+            return Ok(PolicyEvalResult {
+                decision: r.decision,
+                reasons: r.reasons,
+                required_approvers: r.required_approvers,
+            });
+        }
+        self.evaluate_regorus(input)
+    }
+
+    /// Regorus (in-process Rego) evaluation path.
+    pub fn evaluate_regorus(&mut self, input: &serde_json::Value) -> Result<PolicyEvalResult> {
         let input_value = regorus::Value::from_json_str(&input.to_string()).map_err(|e| {
             GuardRailError::PolicyEvaluation(format!("Failed to parse input: {}", e))
         })?;
-
-        // Set the input for evaluation
         self.engine.set_input(input_value);
-
-        // Query for the decision
-        // Default policy structure expects: data.guardrail.decision
         let query = "data.guardrail";
-
         let results = self
             .engine
             .eval_query(query.to_string(), false)
             .map_err(|e| GuardRailError::PolicyEvaluation(format!("Failed to evaluate: {}", e)))?;
-
-        // Parse the results
-        let decision = self.parse_decision(&results)?;
-
-        Ok(decision)
+        self.parse_decision(&results)
     }
 
     fn parse_decision(&self, results: &regorus::QueryResults) -> Result<PolicyEvalResult> {
@@ -200,7 +217,7 @@ impl PolicyEngine {
         })
     }
 
-    /// Reload all policies from database
+    /// Reload all policies from database (WASM module is unchanged).
     pub fn clear(&mut self) {
         self.engine = Engine::new();
         self.loaded_policies.clear();
@@ -1146,8 +1163,21 @@ async fn main() -> anyhow::Result<()> {
 
     tracing::info!("Connected to database");
 
-    // Create policy engine
-    let engine = Arc::new(RwLock::new(PolicyEngine::new()));
+    // Create policy engine; load WASM if POLICY_WASM_PATH is set (wasm-policies feature)
+    let policy_engine = match std::env::var("POLICY_WASM_PATH").and_then(|path| std::fs::read(&path).map(|b| (path, b))) {
+        Some((path, wasm_bytes)) => match PolicyEngine::new().with_wasm(wasm_bytes) {
+            Ok(eng) => {
+                tracing::info!("Loaded WASM policy module from {}", path);
+                eng
+            }
+            Err(e) => {
+                tracing::warn!("Failed to load WASM: {} (using regorus)", e);
+                PolicyEngine::new()
+            }
+        },
+        None => PolicyEngine::new(),
+    };
+    let engine = Arc::new(RwLock::new(policy_engine));
 
     // Create app state
     let state = Arc::new(AppState {
