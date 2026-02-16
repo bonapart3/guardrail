@@ -3,6 +3,10 @@ name = "identity-service"
 version.workspace = true
 edition.workspace = true
 
+[features]
+default = []
+vc-credentials = ["dep:ssi", "dep:bbs"]
+
 [dependencies]
 guardrail-shared = { path = "../shared" }
 serde = { workspace = true }
@@ -21,3 +25,5 @@ dotenvy = "0.15"
 sha2 = "0.10"
 rand = "0.10"
 hex = "0.4"
+ssi = { workspace = true, optional = true }
+bbs = { workspace = true, optional = true }

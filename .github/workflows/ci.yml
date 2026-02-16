@@ -137,6 +137,32 @@ jobs:
             backend/target/release/movement-ledger
             backend/target/release/chain-anchor
 
+  backend-hardening-features:
+    name: Backend - Hardening features (wasm + VC + compression)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./backend
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+      
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "./backend -> target"
+      
+      - name: Build policy-engine with wasm-policies
+        run: cargo build -p policy-engine --features wasm-policies --no-default-features
+      
+      - name: Build identity-service with vc-credentials
+        run: cargo build -p identity-service --features vc-credentials --no-default-features
+      
+      - name: Build chain-anchor with compressed-nfts
+        run: cargo build -p chain-anchor --features compressed-nfts --no-default-features
+
   # ==========================================================================
   # FRONTEND
   # ==========================================================================

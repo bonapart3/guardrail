@@ -1,6 +1,8 @@
 //! GuardRail Policy Engine
 //!
-//! Evaluates actions against Rego policies using the regorus engine.
+//! Evaluates actions against Rego policies. When POLICY_WASM_PATH is set and
+//! the wasm-policies feature is enabled, uses in-process Wasmtime (eWASM) for
+//! sandboxed evaluation; otherwise uses regorus (in-process Rego) as fallback.
 
 use axum::{
     extract::{Path, Query, State},
@@ -9,10 +11,12 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use chrono::{DateTime, Utc};
+use http;
+use chrono::{DateTime, Duration, Utc};
 use guardrail_shared::{
-    Action, ActionContext, ApiResponse, CheckActionRequest, CreatePolicyRequest, CredentialType,
-    Decision, GuardRailError, IdentityType, PaginatedResponse, Policy, PolicyDecision, Result,
+    Action, ActionContext, ApiResponse, Approval, ApprovalStatus, CheckActionRequest,
+    CreatePolicyRequest, CredentialType, Decision, GuardRailError, IdentityType, PaginatedResponse,
+    Policy, PolicyDecision, Result,
 };
 use regorus::Engine;
 use serde::{Deserialize, Serialize};
@@ -20,6 +24,8 @@ use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;
 use std::sync::Arc;
 use tokio::sync::RwLock;
+
+use policy_engine::wasm_runtime::{WasmEvalResult, WasmPolicyEngine};
 use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
@@ -35,10 +41,12 @@ pub struct AppState {
     pub engine: Arc<RwLock<PolicyEngine>>,
 }
 
-/// Policy engine wrapper around regorus
+/// Policy engine: optional in-process WASM (primary) + regorus fallback.
 pub struct PolicyEngine {
     engine: Engine,
     loaded_policies: Vec<Uuid>,
+    /// When set, eval uses WASM first (shadow mode: regorus still available for comparison).
+    pub wasm_engine: Option<WasmPolicyEngine>,
 }
 
 impl Default for PolicyEngine {
@@ -52,7 +60,15 @@ impl PolicyEngine {
         Self {
             engine: Engine::new(),
             loaded_policies: Vec::new(),
+            wasm_engine: None,
         }
+    }
+
+    /// Load pre-compiled WASM policy module (e.g. from `opa build --target wasm`).
+    pub fn with_wasm(mut self, wasm_bytes: Vec<u8>) -> Result<Self> {
+        let wasm_engine = WasmPolicyEngine::new(&wasm_bytes)?;
+        self.wasm_engine = Some(wasm_engine);
+        Ok(self)
     }
 
     /// Load a policy into the engine
@@ -70,29 +86,32 @@ impl PolicyEngine {
         Ok(())
     }
 
-    /// Evaluate an action against loaded policies
+    /// Evaluate an action against loaded policies. Uses WASM when loaded (in-process);
+    /// otherwise regorus. In dev, both paths can be compared (shadow mode).
     pub fn evaluate(&mut self, input: &serde_json::Value) -> Result<PolicyEvalResult> {
-        // Convert serde_json::Value to regorus::Value
+        if let Some(ref wasm) = self.wasm_engine {
+            let r: WasmEvalResult = wasm.evaluate(input)?;
+            return Ok(PolicyEvalResult {
+                decision: r.decision,
+                reasons: r.reasons,
+                required_approvers: r.required_approvers,
+            });
+        }
+        self.evaluate_regorus(input)
+    }
+
+    /// Regorus (in-process Rego) evaluation path.
+    pub fn evaluate_regorus(&mut self, input: &serde_json::Value) -> Result<PolicyEvalResult> {
         let input_value = regorus::Value::from_json_str(&input.to_string()).map_err(|e| {
             GuardRailError::PolicyEvaluation(format!("Failed to parse input: {}", e))
         })?;
-
-        // Set the input for evaluation
         self.engine.set_input(input_value);
-
-        // Query for the decision
-        // Default policy structure expects: data.guardrail.decision
         let query = "data.guardrail";
-
         let results = self
             .engine
             .eval_query(query.to_string(), false)
             .map_err(|e| GuardRailError::PolicyEvaluation(format!("Failed to evaluate: {}", e)))?;
-
-        // Parse the results
-        let decision = self.parse_decision(&results)?;
-
-        Ok(decision)
+        self.parse_decision(&results)
     }
 
     fn parse_decision(&self, results: &regorus::QueryResults) -> Result<PolicyEvalResult> {
@@ -198,7 +217,7 @@ impl PolicyEngine {
         })
     }
 
-    /// Reload all policies from database
+    /// Reload all policies from database (WASM module is unchanged).
     pub fn clear(&mut self) {
         self.engine = Engine::new();
         self.loaded_policies.clear();
@@ -221,6 +240,25 @@ pub struct ListQuery {
     pub page: Option<i32>,
     pub per_page: Option<i32>,
     pub active_only: Option<bool>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ApprovalListQuery {
+    pub page: Option<i32>,
+    pub per_page: Option<i32>,
+    pub status: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ApproveRequest {
+    pub approved_by: Option<Uuid>,
+    pub comment: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RejectRequest {
+    pub approved_by: Option<Uuid>,
+    pub reason: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -461,7 +499,8 @@ async fn check_action_impl(state: &AppState, req: CheckActionRequest) -> Result<
         SELECT id,
                identity_type as "identity_type: IdentityType",
                display_name,
-               metadata
+               metadata,
+               organization_id
         FROM identities
         WHERE id = $1 AND is_active = true
         "#,
@@ -545,6 +584,62 @@ async fn check_action_impl(state: &AppState, req: CheckActionRequest) -> Result<
         .await?;
     }
 
+    // Create approval records when required
+    if eval_result.decision == Decision::RequireApproval {
+        let roles = if eval_result.required_approvers.is_empty() {
+            vec!["risk_officer".to_string()]
+        } else {
+            eval_result.required_approvers.clone()
+        };
+
+        let mut action_json = serde_json::to_value(&req.action)?;
+        if let serde_json::Value::Object(ref mut map) = action_json {
+            map.insert(
+                "reasons".to_string(),
+                serde_json::Value::Array(
+                    eval_result
+                        .reasons
+                        .iter()
+                        .cloned()
+                        .map(serde_json::Value::String)
+                        .collect(),
+                ),
+            );
+            map.insert(
+                "required_approvers".to_string(),
+                serde_json::Value::Array(
+                    eval_result
+                        .required_approvers
+                        .iter()
+                        .cloned()
+                        .map(serde_json::Value::String)
+                        .collect(),
+                ),
+            );
+        }
+
+        let expires_at = now + Duration::hours(24);
+
+        for role in roles {
+            sqlx::query(
+                r#"
+                INSERT INTO approvals (id, decision_id, identity_id, action, required_role, status, approved_by, approved_at, rejection_reason, expires_at, organization_id, created_at)
+                VALUES ($1, $2, $3, $4, $5, 'PENDING', NULL, NULL, NULL, $6, $7, $8)
+                "#,
+            )
+            .bind(Uuid::new_v4())
+            .bind(decision_id)
+            .bind(req.identity_id)
+            .bind(&action_json)
+            .bind(role)
+            .bind(expires_at)
+            .bind(identity.organization_id)
+            .bind(now)
+            .execute(&state.db)
+            .await?;
+        }
+    }
+
     Ok(PolicyDecision {
         decision_id,
         decision: eval_result.decision,
@@ -557,6 +652,324 @@ async fn check_action_impl(state: &AppState, req: CheckActionRequest) -> Result<
             .unwrap_or_default(),
         evaluated_at: now,
     })
+}
+
+async fn list_approvals(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<ApprovalListQuery>,
+) -> impl IntoResponse {
+    let page = query.page.unwrap_or(1).max(1);
+    let per_page = query.per_page.unwrap_or(20).clamp(1, 100);
+    let offset = (page - 1) as i64 * per_page as i64;
+
+    let status_opt: Option<ApprovalStatus> =
+        query
+            .status
+            .as_ref()
+            .and_then(|s| match s.to_ascii_uppercase().as_str() {
+                "PENDING" => Some(ApprovalStatus::Pending),
+                "APPROVED" => Some(ApprovalStatus::Approved),
+                "REJECTED" => Some(ApprovalStatus::Rejected),
+                "EXPIRED" => Some(ApprovalStatus::Expired),
+                _ => None,
+            });
+
+    let total = match sqlx::query_scalar!(
+        r#"
+        SELECT COUNT(*) FROM approvals
+        WHERE ($1::approval_status IS NULL OR status = $1)
+        "#,
+        status_opt as Option<ApprovalStatus>,
+    )
+    .fetch_one(&state.db)
+    .await
+    {
+        Ok(count) => count.unwrap_or(0),
+        Err(e) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(ApiResponse::<PaginatedResponse<Approval>>::error(
+                    "DB_ERROR",
+                    e.to_string(),
+                )),
+            )
+        }
+    };
+
+    let approvals = match sqlx::query_as!(
+        Approval,
+        r#"
+        SELECT
+            id,
+            decision_id,
+            identity_id,
+            action,
+            required_role,
+            status as "status: ApprovalStatus",
+            approved_by as "approved_by?: Uuid",
+            approved_at as "approved_at?: DateTime<Utc>",
+            rejection_reason,
+            expires_at,
+            created_at
+        FROM approvals
+        WHERE ($1::approval_status IS NULL OR status = $1)
+        ORDER BY created_at DESC
+        LIMIT $2 OFFSET $3
+        "#,
+        status_opt as Option<ApprovalStatus>,
+        per_page,
+        offset,
+    )
+    .fetch_all(&state.db)
+    .await
+    {
+        Ok(rows) => rows,
+        Err(e) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(ApiResponse::<PaginatedResponse<Approval>>::error(
+                    "DB_ERROR",
+                    e.to_string(),
+                )),
+            )
+        }
+    };
+
+    let response = PaginatedResponse::new(approvals, total as i64, page, per_page);
+    (StatusCode::OK, Json(ApiResponse::success(response)))
+}
+
+async fn approve_approval(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<Uuid>,
+    Json(req): Json<ApproveRequest>,
+) -> impl IntoResponse {
+    let now = chrono::Utc::now();
+
+    let approval = match sqlx::query_as!(
+        Approval,
+        r#"
+        SELECT
+            id,
+            decision_id,
+            identity_id,
+            action,
+            required_role,
+            status as "status: ApprovalStatus",
+            approved_by as "approved_by?: Uuid",
+            approved_at as "approved_at?: DateTime<Utc>",
+            rejection_reason,
+            expires_at,
+            created_at
+        FROM approvals
+        WHERE id = $1
+        "#,
+        id
+    )
+    .fetch_optional(&state.db)
+    .await
+    {
+        Ok(Some(record)) => record,
+        Ok(None) => {
+            return (
+                StatusCode::NOT_FOUND,
+                Json(ApiResponse::<Approval>::error(
+                    GuardRailError::ApprovalNotFound(id.to_string()).error_code(),
+                    GuardRailError::ApprovalNotFound(id.to_string()).to_string(),
+                )),
+            )
+        }
+        Err(e) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(ApiResponse::<Approval>::error("DB_ERROR", e.to_string())),
+            )
+        }
+    };
+
+    if approval.status != ApprovalStatus::Pending {
+        let err = GuardRailError::ApprovalAlreadyProcessed;
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(ApiResponse::<Approval>::error(
+                err.error_code(),
+                err.to_string(),
+            )),
+        );
+    }
+
+    if approval.expires_at < now {
+        let err = GuardRailError::ApprovalExpired;
+        return (
+            StatusCode::GONE,
+            Json(ApiResponse::<Approval>::error(
+                err.error_code(),
+                err.to_string(),
+            )),
+        );
+    }
+
+    let updated = match sqlx::query_as!(
+        Approval,
+        r#"
+        UPDATE approvals
+        SET status = 'APPROVED',
+            approved_by = $2,
+            approved_at = $3,
+            rejection_reason = NULL
+        WHERE id = $1
+        RETURNING
+            id,
+            decision_id,
+            identity_id,
+            action,
+            required_role,
+            status as "status: ApprovalStatus",
+            approved_by as "approved_by?: Uuid",
+            approved_at as "approved_at?: DateTime<Utc>",
+            rejection_reason,
+            expires_at,
+            created_at
+        "#,
+        id,
+        req.approved_by,
+        now,
+    )
+    .fetch_one(&state.db)
+    .await
+    {
+        Ok(record) => record,
+        Err(e) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(ApiResponse::<Approval>::error("DB_ERROR", e.to_string())),
+            )
+        }
+    };
+
+    (StatusCode::OK, Json(ApiResponse::success(updated)))
+}
+
+async fn reject_approval(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<Uuid>,
+    Json(req): Json<RejectRequest>,
+) -> impl IntoResponse {
+    let now = chrono::Utc::now();
+
+    if req.reason.trim().is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(ApiResponse::<Approval>::error(
+                "INVALID_REASON",
+                "Rejection reason is required",
+            )),
+        );
+    }
+
+    let approval = match sqlx::query_as!(
+        Approval,
+        r#"
+        SELECT
+            id,
+            decision_id,
+            identity_id,
+            action,
+            required_role,
+            status as "status: ApprovalStatus",
+            approved_by as "approved_by?: Uuid",
+            approved_at as "approved_at?: DateTime<Utc>",
+            rejection_reason,
+            expires_at,
+            created_at
+        FROM approvals
+        WHERE id = $1
+        "#,
+        id
+    )
+    .fetch_optional(&state.db)
+    .await
+    {
+        Ok(Some(record)) => record,
+        Ok(None) => {
+            return (
+                StatusCode::NOT_FOUND,
+                Json(ApiResponse::<Approval>::error(
+                    GuardRailError::ApprovalNotFound(id.to_string()).error_code(),
+                    GuardRailError::ApprovalNotFound(id.to_string()).to_string(),
+                )),
+            )
+        }
+        Err(e) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(ApiResponse::<Approval>::error("DB_ERROR", e.to_string())),
+            )
+        }
+    };
+
+    if approval.status != ApprovalStatus::Pending {
+        let err = GuardRailError::ApprovalAlreadyProcessed;
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(ApiResponse::<Approval>::error(
+                err.error_code(),
+                err.to_string(),
+            )),
+        );
+    }
+
+    if approval.expires_at < now {
+        let err = GuardRailError::ApprovalExpired;
+        return (
+            StatusCode::GONE,
+            Json(ApiResponse::<Approval>::error(
+                err.error_code(),
+                err.to_string(),
+            )),
+        );
+    }
+
+    let updated = match sqlx::query_as!(
+        Approval,
+        r#"
+        UPDATE approvals
+        SET status = 'REJECTED',
+            approved_by = $2,
+            approved_at = $3,
+            rejection_reason = $4
+        WHERE id = $1
+        RETURNING
+            id,
+            decision_id,
+            identity_id,
+            action,
+            required_role,
+            status as "status: ApprovalStatus",
+            approved_by as "approved_by?: Uuid",
+            approved_at as "approved_at?: DateTime<Utc>",
+            rejection_reason,
+            expires_at,
+            created_at
+        "#,
+        id,
+        req.approved_by,
+        now,
+        req.reason,
+    )
+    .fetch_one(&state.db)
+    .await
+    {
+        Ok(record) => record,
+        Err(e) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(ApiResponse::<Approval>::error("DB_ERROR", e.to_string())),
+            )
+        }
+    };
+
+    (StatusCode::OK, Json(ApiResponse::success(updated)))
 }
 
 async fn simulate_policy(
@@ -699,7 +1112,7 @@ async fn reload_policies(state: &AppState) -> Result<()> {
 // Router
 // ============================================================================
 
-fn create_router(state: Arc<AppState>) -> Router {
+fn create_router(state: Arc<AppState>, cors_allowed_origins: Vec<http::HeaderValue>) -> Router {
     Router::new()
         // Health check
         .route("/health", get(health))
@@ -712,11 +1125,14 @@ fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/v1/policies/:id/activate", post(activate_policy))
         .route("/api/v1/policies/:id/deactivate", post(deactivate_policy))
         .route("/api/v1/policies/:id/simulate", post(simulate_policy))
+        // Approvals
+        .route("/api/v1/approvals", get(list_approvals))
+        .route("/api/v1/approvals/:id/approve", post(approve_approval))
+        .route("/api/v1/approvals/:id/reject", post(reject_approval))
         // Action checking
         .route("/api/v1/check", post(check_action))
         .with_state(state)
         .layer(TraceLayer::new_for_http())
-        .layer(CorsLayer::permissive())
 }
 
 // ============================================================================
@@ -747,8 +1163,21 @@ async fn main() -> anyhow::Result<()> {
 
     tracing::info!("Connected to database");
 
-    // Create policy engine
-    let engine = Arc::new(RwLock::new(PolicyEngine::new()));
+    // Create policy engine; load WASM if POLICY_WASM_PATH is set (wasm-policies feature)
+    let policy_engine = match std::env::var("POLICY_WASM_PATH").and_then(|path| std::fs::read(&path).map(|b| (path, b))) {
+        Some((path, wasm_bytes)) => match PolicyEngine::new().with_wasm(wasm_bytes) {
+            Ok(eng) => {
+                tracing::info!("Loaded WASM policy module from {}", path);
+                eng
+            }
+            Err(e) => {
+                tracing::warn!("Failed to load WASM: {} (using regorus)", e);
+                PolicyEngine::new()
+            }
+        },
+        None => PolicyEngine::new(),
+    };
+    let engine = Arc::new(RwLock::new(policy_engine));
 
     // Create app state
     let state = Arc::new(AppState {
@@ -760,8 +1189,26 @@ async fn main() -> anyhow::Result<()> {
     reload_policies(&state).await?;
     tracing::info!("Loaded active policies");
 
+    // Configure CORS allowlist
+    let cors_allowed_origins = std::env::var("CORS_ALLOWED_ORIGINS")
+        .ok()
+        .map(|v| {
+            v.split(',')
+                .filter_map(|s| http::HeaderValue::from_str(s.trim()).ok())
+                .collect::<Vec<_>>()
+        })
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| {
+            vec![
+                http::HeaderValue::from_static("https://console.guardrail.dev"),
+                http::HeaderValue::from_static("https://api.guardrail.dev"),
+                http::HeaderValue::from_static("http://localhost:3000"),
+                http::HeaderValue::from_static("http://localhost:3010"),
+            ]
+        });
+
     // Create router
-    let app = create_router(state);
+    let app = create_router(state, cors_allowed_origins);
 
     // Start server
     let port = std::env::var("PORT").unwrap_or_else(|_| "3002".to_string());

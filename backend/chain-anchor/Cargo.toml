@@ -3,6 +3,10 @@ name = "chain-anchor"
 version.workspace = true
 edition.workspace = true
 
+[features]
+default = []
+compressed-nfts = ["dep:mpl-bubblegum", "dep:spl-account-compression"]
+
 [dependencies]
 guardrail-shared = { path = "../shared" }
 serde = { workspace = true }
@@ -24,3 +28,5 @@ hex = "0.4"
 solana-client = "3.1"
 solana-sdk = "3.0"
 sha2 = { workspace = true }
+mpl-bubblegum = { workspace = true, optional = true }
+spl-account-compression = { workspace = true, optional = true }

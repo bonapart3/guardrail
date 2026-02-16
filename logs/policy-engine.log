@@ -18,3 +18,18 @@ all possible versions conflict with previously selected packages.
     ... which satisfies path dependency `guardrail-shared` of package `api-gateway v0.1.0 (C:\Users\tyler\Downloads\guardrail-complete\guardrail\backend\api-gateway)`
 
 failed to select a version for `serde_core` which could resolve this conflict
+    Blocking waiting for file lock on package cache
+    Updating crates.io index
+warning: spurious network error (3 tries remaining): [6] Could not resolve hostname (Could not resolve host: index.crates.io)
+warning: spurious network error (2 tries remaining): [35] SSL connect error (Recv failure: Connection was reset)
+warning: spurious network error (1 try remaining): [28] Timeout was reached (Connection timed out after 30008 milliseconds)
+error: failed to get `chrono` as a dependency of package `guardrail-shared v0.1.0 (C:\Users\tyler\Desktop\guardrail\guardrail\backend\shared)`
+
+Caused by:
+  download of config.json failed
+
+Caused by:
+  failed to download from `https://index.crates.io/config.json`
+
+Caused by:
+  [28] Timeout was reached (Connection timed out after 30007 milliseconds)

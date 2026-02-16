@@ -1,0 +1,33 @@
+[package]
+name = "guardrail-fuzz"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+libfuzzer-sys = "0.4"
+serde_json = "1.0"
+uuid = { version = "1.6", features = ["v4"] }
+
+# Link to workspace crates
+guardrail-shared = { path = "../shared" }
+policy-engine = { path = "../policy-engine", features = [] }
+
+[[bin]]
+name = "policy_eval"
+path = "fuzz_targets/policy_eval.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "solana_anchor"
+path = "fuzz_targets/solana_anchor.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "vc_verification"
+path = "fuzz_targets/vc_verification.rs"
+test = false
+doc = false
+ 

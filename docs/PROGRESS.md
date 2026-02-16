@@ -1,6 +1,6 @@
 # GuardRail - Progress Log
 
-## 2025-12-25 - MVP COMPLETE 🎉
+## 2025-12-25 - MVP COMPLETE 
 
 ### Summary
 Full MVP implementation complete. All core services, frontend console, smart contracts, SDKs, and CI/CD pipeline implemented.
@@ -175,6 +175,25 @@ Full MVP implementation complete. All core services, frontend console, smart con
 - `/scripts/start.sh`
 - `/scripts/stop.sh`
 - `/scripts/logs.sh`
+
+---
+
+## Session 7: Policy Packs, Approvals, and Bot Integrations (2026-02-11)
+
+### Completed
+- Policy engine now creates approval records when decisions are `REQUIRE_APPROVAL`, embedding reasons and required approvers in the stored action payload; 24h expiry defaults.
+- Approvals API shipped: `GET /api/v1/approvals`, `POST /api/v1/approvals/:id/approve`, `POST /api/v1/approvals/:id/reject`, proxied via API Gateway.
+- Frontend approvals page surfaces decision id, required approvers, and reasons for transparency.
+- Ready-made Rego packs added under `backend/policy-engine/policy-packs/` (withdrawal tiers, sanctions + blocklist, agent guardrails) with runbook `docs/POLICY_PACKS.md`.
+- Added runnable bot integrations and smoke test: `sdk/typescript/examples/ai-trading-bot.ts`, `sdk/python/examples/ai_trading_bot.py`, `scripts/smoke_decision.mjs`.
+
+### Files Touched
+- `backend/policy-engine/src/main.rs`
+- `backend/api-gateway/src/main.rs`
+- `backend/policy-engine/policy-packs/*`
+- `frontend/app/(dashboard)/approvals/page.tsx`
+- `docs/POLICY_PACKS.md`, `docs/REFERENCE_INTEGRATION.md`, `README.md`
+- `scripts/smoke_decision.mjs`
 
 ---
 

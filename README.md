@@ -1,8 +1,26 @@
 # Veridicus-GuardRails
 
-**Risk and Control Layer for AI/Automated Crypto Money Movement**
+**Risk and control layer for AI and automated trading systems that touch real money.**
 
-GuardRail provides enterprise-grade compliance infrastructure for exchanges, trading desks, RWA platforms, and prop shops operating in the crypto space. It combines identity management, policy-based access control, and immutable audit trails with on-chain anchoring.
+GuardRail gives desks and platforms KYC-aware identities, policy-based approvals, and tamper-evident audit trails for every movement. As AI agents start moving real assets, GuardRail makes sure no bot or script can move funds outside of policy or without the right humans in the loop.
+
+**Who this is for**
+
+- Exchange / trading-desk risk teams already automating flows
+- Crypto-native prop shops and market-makers running bots that move size
+- RWA, payments, and custody platforms with programmatic money movement
+
+**What it does (scenarios)**
+
+- Block a rogue AI agent from draining a treasury wallet
+- Require multi-sig human approval when a bot exceeds daily risk limits
+- Prove to auditors that no withdrawal ever skipped KYC or policy review
+
+**Why this wedge works now**
+
+- AI/agent governance tied directly to financial actions (not a generic AI firewall)
+- Digital-asset controls and KYC-aware policies out of the box
+- Tamper-evident audit trails with on-chain anchoring to prove every decision
 
 ## Core Features
 
@@ -18,10 +36,12 @@ GuardRail provides enterprise-grade compliance infrastructure for exchanges, tra
 - **Multi-Signer Approvals**: Route high-risk actions to human reviewers
 - **Tamper-Evident Logs**: Hash-chained events with Merkle proofs
 - **Dual-Chain Anchoring**: Commit audit roots to Ethereum L2 + Solana
-- **Agent Guardrails**: Special policies for AI/automated trading agents
+- **Agent Guardrails**: Per-agent identities, credentials, and policies that distinguish human vs AI-initiated actions
+- **Policy Packs (ready-made Rego)**: Tiered withdrawal limits per KYC level, 4/6-eyes for large transfers, sanctions/blocklist hooks
+- **Kill Switch & Freezes**: Emergency stop for specific identities, wallets, or asset types
 - **Real-Time Decisions**: Sub-10ms policy evaluation at scale
 
-## 🏗️ Architecture
+## Architecture
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
@@ -106,6 +126,11 @@ cd ../frontend && npm install && npm run dev
 ./scripts/logs.sh policy    # View policy engine logs
 ```
 
+### Default Credentials
+
+- **Email**: <admin@guardrail.dev>
+- **Password**: admin123
+
 ## Project Structure
 
 ```
@@ -161,6 +186,7 @@ Authorization: Bearer <token>
 ```
 
 **Response:**
+
 ```json
 {
   "success": true,
@@ -178,7 +204,7 @@ Authorization: Bearer <token>
 }
 ```
 
-## 📜 Sample Rego Policy
+## Sample Rego Policy
 
 ```rego
 package guardrail
@@ -195,10 +221,24 @@ deny contains "KYC verification required" if {
     not has_kyc_credential
 }
 
+# Block AI agents from changing beneficiary addresses
+deny contains "AI agents cannot change beneficiary addresses" if {
+    input.identity.identity_type == "AGENT"
+    input.action.action_type == "WITHDRAWAL"
+    input.action.metadata.target_address_is_new == true
+}
+
 # Require approval for large amounts
 require_approval contains "risk_officer" if {
     input.action.action_type == "WITHDRAWAL"
     to_number(input.action.amount) > 10000
+}
+
+# Require approval for AI-initiated large withdrawals
+require_approval contains "risk_officer" if {
+    input.identity.identity_type == "AGENT"
+    input.action.action_type == "WITHDRAWAL"
+    to_number(input.action.amount) > 5000
 }
 
 has_kyc_credential if {
@@ -244,7 +284,25 @@ decision = client.check_withdrawal(
 )
 ```
 
-## 📊 Performance Targets
+## Reference Integration (AI trading bot + approvals)
+
+- TypeScript example: `sdk/typescript/examples/ai-trading-bot.ts`
+- Python example: `sdk/python/examples/ai_trading_bot.py`
+- Flow: the bot calls `checkWithdrawal` before moving funds; on `REQUIRE_APPROVAL` it queues human sign-off; on `DENY` it halts; on `ALLOW` it executes.
+- Configure `GUARDRAIL_BASE_URL` and `GUARDRAIL_API_KEY`, then run with `npx tsx sdk/typescript/examples/ai-trading-bot.ts` or `python sdk/python/examples/ai_trading_bot.py`.
+- Surface `decision_id`, `required_approvers`, and `reasons` in your approval UI so reviewers see exactly why a decision was made.
+- See `docs/REFERENCE_INTEGRATION.md` for end-to-end steps (bot -> GuardRail -> human approval -> execution).
+- Quick smoke test: `node scripts/smoke_decision.mjs` (set `GUARDRAIL_BASE_URL`, `GUARDRAIL_API_KEY`, `IDENTITY_ID`, `DESTINATION`).
+
+## Policy Packs (ready-made Rego)
+
+- Pack files live in `backend/policy-engine/policy-packs/`
+  - `withdrawal_tiers.rego`: KYC-tiered limits, new-address friction, 4/6-eyes escalation, kill switches
+  - `sanctions_blocklist.rego`: sanctions deny/escalate + destination blocklists
+  - `agent_guardrails.rego`: AI-specific caps, beneficiary-change blocks, strategy allow-list
+- Import with: `curl -X POST $POLICY_ENGINE_URL/api/v1/policies -d '{\"name\":\"withdrawal-tiers\",\"rego_source\":\"$(cat backend/policy-engine/policy-packs/withdrawal_tiers.rego)\"}'` (see `docs/POLICY_PACKS.md` for full snippets).
+
+## Performance Targets
 
 | Metric | Target |
 |--------|--------|
@@ -252,13 +310,15 @@ decision = client.check_withdrawal(
 | Event write throughput | > 10,000/sec |
 | API availability | 99.9% |
 
-## 🤝 Contributing
+## Contributing
+
 - See [CONTRIBUTING.md](CONTRIBUTING.md) for branch flow, required checks, and review expectations.
 - Our community standards follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-## 📄 License
+## License
+
 This project is licensed under the [MIT License](LICENSE).
 
 ---
 
-Built with ❤️ for the crypto compliance community
+Built with intent for the crypto compliance community

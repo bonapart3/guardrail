@@ -16,3 +16,9 @@ You can learn more, including how to opt-out if you'd not like to participate in
 https://nextjs.org/telemetry
 
  ✓ Ready in 24.5s
+
+> guardrail-console@0.1.0 dev
+> next dev
+
+'next' is not recognized as an internal or external command,
+operable program or batch file.
