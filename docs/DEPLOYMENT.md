@@ -88,9 +88,12 @@ Add the following records (orange-cloud off while testing):
 
 - `api.guardrail.dev` → your API host/IP (A/AAAA or CNAME)
 - `console.guardrail.dev` → your frontend host/IP (A/AAAA or CNAME)
+
 Update `.env` to match:
+
 - `NEXT_PUBLIC_API_URL=https://api.guardrail.dev`
 - `NEXTAUTH_URL=https://console.guardrail.dev`
+
 If you front with Cloudflare, keep origin restricted and add TLS (letsencrypt or Cloudflare cert).
 
 ## 6) CORS & allowed hosts
@@ -105,6 +108,7 @@ Current stack:
 
 - API: JWT or API keys handled internally in `api-gateway`.
 - Console: NextAuth with credentials/JWT. Clerk/Auth0 are optional; no setup required now.
+
 Action: keep using built-in auth; rotate `JWT_SECRET` and `NEXTAUTH_SECRET` for prod.
 
 ## 8) Build commands (CI or manual)

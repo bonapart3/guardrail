@@ -3,6 +3,7 @@
 The `guardraild` monolithic binary is currently running and serving the demo dashboard.
 
 ## Prerequisites
+
 - The backend is running on **http://localhost:3005**.
 - You need a screen recording tool (e.g., OBS, QuickTime, or Loom).
 

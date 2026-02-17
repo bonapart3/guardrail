@@ -10,6 +10,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
 ## Session 1: Foundation Setup
 
 ### Completed
+
 - Created comprehensive project plan and architecture docs
 - Set up Rust Cargo workspace with all backend services
 - Implemented shared types crate with:
@@ -26,6 +27,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
 - Set up Docker Compose for local development
 
 ### Files Created
+
 - `/docs/PLAN.md` - Full requirements and stack
 - `/docs/ARCHITECTURE.md` - System design
 - `/docs/TODO.md` - Task queue
@@ -39,6 +41,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
 ## Session 2: Core Services
 
 ### Completed
+
 - **Identity Service** (Rust/Axum):
   - Full CRUD for identities
   - Key attachment/detachment
@@ -59,6 +62,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
   - `agent_trading.rego` - agent limits, strategy whitelists, co-signature
 
 ### Files Created
+
 - `/backend/identity-service/` - Full implementation
 - `/backend/policy-engine/` - Full implementation
 - `/backend/policy-engine/policies/` - Sample policies
@@ -68,6 +72,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
 ## Session 3: Event Sourcing & Blockchain
 
 ### Completed
+
 - **Movement Ledger** (Rust/Axum):
   - Event sourcing infrastructure
   - Hash-chaining for tamper-evidence
@@ -88,6 +93,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
   - Stats and monitoring endpoints
 
 ### Files Created
+
 - `/backend/movement-ledger/` - Full implementation
 - `/backend/chain-anchor/` - Full implementation
 
@@ -96,6 +102,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
 ## Session 4: API Gateway & Frontend
 
 ### Completed
+
 - **API Gateway** (Rust/Axum):
   - JWT authentication middleware
   - API key authentication middleware
@@ -112,6 +119,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
   - Full API client integration
 
 ### Files Created
+
 - `/backend/api-gateway/` - Full implementation
 - `/frontend/` - Complete Next.js app
 
@@ -120,6 +128,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
 ## Session 5: Smart Contracts & SDKs
 
 ### Completed
+
 - **Ethereum Contract** (`GuardRailAnchor.sol`):
   - Batch storage with Merkle roots
   - Authorized anchors management
@@ -146,6 +155,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
   - Error handling
 
 ### Files Created
+
 - `/contracts/ethereum/GuardRailAnchor.sol`
 - `/contracts/solana/programs/guardrail/`
 - `/sdk/typescript/`
@@ -156,6 +166,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
 ## Session 6: DevOps & Polish
 
 ### Completed
+
 - CI/CD pipeline (GitHub Actions):
   - Backend lint, format, test, build
   - Frontend lint, typecheck, build
@@ -170,6 +181,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
   - Updated README with quick start
 
 ### Files Created
+
 - `/.github/workflows/ci.yml`
 - `/.github/workflows/deploy.yml`
 - `/scripts/start.sh`
@@ -181,6 +193,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
 ## Session 7: Policy Packs, Approvals, and Bot Integrations (2026-02-11)
 
 ### Completed
+
 - Policy engine now creates approval records when decisions are `REQUIRE_APPROVAL`, embedding reasons and required approvers in the stored action payload; 24h expiry defaults.
 - Approvals API shipped: `GET /api/v1/approvals`, `POST /api/v1/approvals/:id/approve`, `POST /api/v1/approvals/:id/reject`, proxied via API Gateway.
 - Frontend approvals page surfaces decision id, required approvers, and reasons for transparency.
@@ -188,6 +201,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
 - Added runnable bot integrations and smoke test: `sdk/typescript/examples/ai-trading-bot.ts`, `sdk/python/examples/ai_trading_bot.py`, `scripts/smoke_decision.mjs`.
 
 ### Files Touched
+
 - `backend/policy-engine/src/main.rs`
 - `backend/api-gateway/src/main.rs`
 - `backend/policy-engine/policy-packs/*`
@@ -245,6 +259,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
 ## Session 8: Security Hardening (2026-02-13)
 
 ### Completed
+
 - **Policy engine**: In-process eWASM via Wasmtime (feature `wasm-policies`). Load pre-compiled WASM from `POLICY_WASM_PATH`; fuel cap 5M, zero host functions, input memory wipe; fallback to regorus. Library + fuzz target for policy input shapes.
 - **Identity**: BBS+ Verifiable Credentials (feature `vc-credentials`). Issuance/verification/presentation in `vc.rs`; `POST /identities/:id/credentials/policy-attributes` with optional VP for minimal disclosure; full-disclosure path logged when no VP.
 - **Chain anchor**: `POST /api/v1/anchors/verify-proof` for Merkle inclusion; offline CLI `chain-anchor verify-proof --event-hash ... --merkle-root ... --proof '...'`. Solana default, Base off by default; `compressed-nfts` feature stub for future Bubblegum.
@@ -252,6 +267,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
 - **Docs**: README, ARCHITECTURE, DEPLOYMENT, SECURITY_HARDENING, SECURITY_UPGRADES_PLAN, POLICY_PACKS, REFERENCE_INTEGRATION updated.
 
 ### Files Touched
+
 - `backend/policy-engine/` (lib.rs, wasm_runtime.rs, main.rs, Cargo.toml)
 - `backend/identity-service/` (main.rs, vc.rs, Cargo.toml)
 - `backend/chain-anchor/` (main.rs, Cargo.toml)

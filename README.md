@@ -2,29 +2,29 @@
 
 **Risk and control layer for AI and automated trading systems that touch real money.**
 
-GuardRail gives desks and platforms KYC-aware identities, policy-based approvals, and tamper-evident audit trails for every movement. As AI agents start moving real assets, GuardRail makes sure no bot or script can move funds outside of policy or without the right humans in the loop.
+veridicus gives desk, pltforms, and Ai agents a KYC backed identit, policy approvals, and best of all completely tamper-[roof] audit trails for ALL crypto transactions.
 
-**Who this is for**
+As AI agents start moving real assets, Veridicus makes sure no bot or script can move funds outside of policy or without the right hhuman say so / while still in the loop.
+
+It will appease I tell ya!!!
 
 - Exchange / trading-desk risk teams already automating flows
 - Crypto-native prop shops and market-makers running bots that move size
 - RWA, payments, and custody platforms with programmatic money movement
 
-**What it does (scenarios)**
+What it do!
 
 - Block a rogue AI agent from draining a treasury wallet
-- Require multi-sig human approval when a bot exceeds daily risk limits
-- Prove to auditors that no withdrawal ever skipped KYC or policy review
+- Require human approval when a bot > daily risk limits
+- Prove to auditors withdrawals ever skip KYC or policy review and are 100% safe.
 
-**Why this wedge works now**
+If i can just beat the huge wave coming.
 
 - AI/agent governance tied directly to financial actions (not a generic AI firewall)
 - Digital-asset controls and KYC-aware policies out of the box
 - Tamper-evident audit trails with on-chain anchoring to prove every decision
 
-## Core Features
-
-### Three Pillars
+The meat and tatoes
 
 1. **Identity Layer** - Unified identity management for humans, AI agents, and organizations; optional BBS+ Verifiable Credentials for privacy-preserving KYC (selective disclosure)
 2. **Policy Engine** - In-process Rego evaluation (regorus) with optional in-process WASM (Wasmtime) for sandboxed policies; real-time decisions, no separate OPA binary

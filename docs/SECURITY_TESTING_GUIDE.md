@@ -14,6 +14,7 @@ GuardRail uses two advanced security testing techniques to catch bugs that tradi
 **Miri** is like a super-strict code reviewer that checks your Rust code for memory safety violations.
 
 ### What It Does
+
 - Runs your tests in a special interpreter
 - Detects bugs like:
   - **Use-after-free**: Accessing memory that's been deallocated
@@ -48,6 +49,7 @@ cargo +nightly miri test
 ```
 
 ### When to Use Miri
+
 - ✅ Before merging PRs (runs automatically in CI)
 - ✅ When writing `unsafe` code
 - ✅ When debugging mysterious crashes
@@ -60,6 +62,7 @@ cargo +nightly miri test
 **Fuzzing** is automated testing that throws millions of random inputs at your code to find crashes.
 
 ### What It Does
+
 - Generates random/malformed inputs
 - Feeds them to your functions
 - Detects:
@@ -108,6 +111,7 @@ cargo fuzz run policy_eval
 ```
 
 **Example inputs it generates**:
+
 - `{"action": {"type": "WITHDRAWAL", "amount": "999999999999999"}}`
 - `{"identity_id": "not-a-uuid"}`
 - `{"action": {"type": "\u0000\u0000\u0000"}}`
@@ -122,6 +126,7 @@ cargo fuzz run solana_anchor
 ```
 
 **Example inputs it generates**:
+
 - Merkle roots that aren't 32 bytes
 - Event counts of 0 or 4 billion
 - Invalid UUID batch IDs
@@ -136,6 +141,7 @@ cargo fuzz run vc_verification
 ```
 
 **Example inputs it generates**:
+
 - `{"issuer": "did::::::"}`
 - `{"@context": null}`
 - Credentials with missing required fields
@@ -159,6 +165,7 @@ pub fn anchor_batch(merkle_root: &str, event_count: u32) -> Result<()> {
 
 ### What Fuzzing Found
 After 30 seconds, fuzzing generated:
+
 - `merkle_root = "abc"` → Panic! (odd-length hex)
 - `merkle_root = "00"` → Panic! (not 32 bytes)
 
@@ -194,6 +201,7 @@ jobs:
 ```
 
 ### What Happens in CI
+
 1. **Push code** → GitHub Actions triggers
 2. **Miri runs** → Catches undefined behavior (fails build if found)
 3. **Fuzzing runs** → 5 minutes per target (uploads crash artifacts if found)
@@ -205,16 +213,19 @@ jobs:
 ## Performance Impact
 
 ### Miri
+
 - **Build time**: +30 seconds per package
 - **Runtime overhead**: None (dev-only tool)
 - **When it runs**: Only in CI and local testing
 
 ### Fuzzing
+
 - **CI time**: 15 minutes total (3 targets × 5 min each)
 - **Runtime overhead**: None (dev-only tool)
 - **When it runs**: Only in CI and local testing
 
 ### Production Builds
+
 - ✅ **Zero overhead** - These tools don't run in production
 - ✅ **No bloat** - No code added to release binaries
 - ✅ **Same performance** - Optimizations unchanged
@@ -224,6 +235,7 @@ jobs:
 ## When to Add New Fuzz Targets
 
 Add a new fuzz target when you:
+
 1. **Parse external input** (JSON, hex, base64, etc.)
 2. **Handle untrusted data** (user uploads, API requests)
 3. **Implement crypto** (hashing, signing, verification)
@@ -289,6 +301,7 @@ cargo install cargo-fuzz
 
 ### Q: How long should I fuzz?
 **A**: 
+
 - **Quick check**: 1 minute (`-max_total_time=60`)
 - **CI**: 5 minutes (current setting)
 - **Deep dive**: 1 hour+ (overnight on dedicated machine)
@@ -303,6 +316,7 @@ cargo miri test                              # Slow (all packages)
 
 ### Q: Can fuzzing find all bugs?
 **A**: No, but it finds bugs humans miss:
+
 - ✅ Parsing errors, panics, crashes
 - ✅ Edge cases (empty strings, huge numbers)
 - ❌ Logic bugs (wrong calculation, incorrect business logic)

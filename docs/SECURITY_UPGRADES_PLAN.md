@@ -1,8 +1,8 @@
 # GuardRail Security & Architecture Upgrades Plan
 
 **Status**: Phases 1–3 Implemented (v0.1-hardening)  
-**Target**: Zero-bloat, cutting-edge security hardening  
-**Remaining**: Phase 4 (compression pilot), Phase 5 (Miri + fuzz in CI)
+**Target**: NO bloat, stay current, edge security, and religous hardening  
+**Remaining**: Phase 4 , Phase 5 (Miri + fuzz in CI)
 
 ---
 
@@ -11,15 +11,16 @@
 This plan implements four major security and architecture upgrades. **Implemented:**
 
 1. **SSI/VC Integration** ✅ — BBS+ VCs, policy-attributes endpoint, selective disclosure (feature `vc-credentials`)
-2. **eWASM Policy Engine** ✅ — Wasmtime in-process, fuel cap, zero host functions, memory wipe (feature `wasm-policies`, env `POLICY_WASM_PATH`)
-3. **Compressed NFT Anchoring** — Stub in place (feature `compressed-nfts`); full Bubblegum batch pilot in backlog
-4. **Runtime Invariants** — Fuzz target for policy input shapes; Miri in CI optional
+2. **eWASM Policy Engine** ✅ — Wasmtime inprocess, fuel cap, zero host functions, memory wipe (feature `wasm-policies`, env `POLICY_WASM_PATH`)
+3. **Compressed NFT Anchoring** — Stub in place
+4. **Runtime Invariants** — Fuzz target for policy input shapes + Miri in CI optional
 
 ---
 
 ## 1. Harden Identity Layer with Verifiable Credentials (VCs)
 
 ### Current State
+
 - JWT-based authentication in `identity-service`
 - KYC credentials stored in PostgreSQL
 - No privacy-preserving proofs
@@ -27,6 +28,7 @@ This plan implements four major security and architecture upgrades. **Implemente
 ### Upgrade Path
 
 #### Dependencies to Add (Cargo.toml)
+
 ```toml
 # SSI & DID support
 ssi = "0.7"                    # Self-sovereign identity primitives
@@ -37,20 +39,24 @@ bbs = "0.4"                    # BBS+ signatures for ZK proofs
 #### Implementation (~25 LoC)
 
 **File**: `backend/identity-service/src/vc.rs` (new)
+
 - `issue_credential()` - Issue VC for identity
 - `verify_credential()` - Verify VC signature + proof
 - `create_presentation()` - Generate privacy-preserving proof
 
 **File**: `backend/identity-service/src/main.rs` (modify)
+
 - Add VC issuance endpoint: `POST /identities/:id/credentials/issue`
 - Add VC verification endpoint: `POST /credentials/verify`
 - Integrate with existing credential storage
 
 **File**: `backend/shared/src/types.rs` (modify)
+
 - Add `VerifiableCredential` struct
 - Add `CredentialSubject` enum (KYC, Role, etc.)
 
 #### Database Schema Addition
+
 ```sql
 -- Store VC metadata (actual VCs are self-contained)
 CREATE TABLE verifiable_credentials (
@@ -67,17 +73,21 @@ CREATE TABLE verifiable_credentials (
 ```
 
 #### Solana Integration
+
 **File**: `contracts/solana/programs/guardrail/src/lib.rs` (extend)
+
 - Add `store_vc_root()` instruction to anchor VC Merkle roots
 - Store revocation registry roots on-chain
 
 ### Security Benefits
+
 - ✅ Privacy-preserving KYC proofs (prove level without revealing details)
 - ✅ No central credential honeypot (VCs are self-sovereign)
 - ✅ BBS+ signatures resist quantum attacks (lattice-based)
 - ✅ Revocation via on-chain registry (tamper-proof)
 
 ### Validation
+
 ```bash
 # Test VC issuance
 curl -X POST /api/v1/identities/{id}/credentials/issue \
@@ -93,6 +103,7 @@ curl -X POST /api/v1/credentials/verify \
 ## 2. Policy Engine: eWASM for Dynamic, Sandboxed Execution
 
 ### Current State (Implemented)
+
 - Rego via `regorus` (in-process) with **optional** Wasmtime in-process WASM when `POLICY_WASM_PATH` is set
 - Policies loaded from PostgreSQL; single pre-compiled WASM module at startup
 - Sandbox: fuel cap 5M, zero host functions (Linker), input memory wiped after eval
@@ -100,27 +111,32 @@ curl -X POST /api/v1/credentials/verify \
 ### Implemented
 
 **File**: `backend/policy-engine/src/wasm_runtime.rs`
+
 - `WasmPolicyEngine` with `Engine` + `Module`; `Linker::new` (no imports)
 - `evaluate()` — write input to linear memory, call `eval`/`opa_eval`, map return code to Decision; trap → "policy timeout (out of fuel)"
 - Fuel: `store.set_fuel(WASM_FUEL_CAP)` (5_000_000)
 
 **File**: `backend/policy-engine/src/main.rs`
+
 - Feature `wasm-policies`; `PolicyEngine.wasm_engine: Option<WasmPolicyEngine>`
 - Load WASM at startup from `POLICY_WASM_PATH`; fallback to regorus
 
 **Build:** `opa build -t wasm -e data.guardrail -o policy.wasm policy.rego` (external); no `POST /policies/:id/compile` in codebase.
 
 ### Security Benefits
+
 - ✅ Memory-safe sandboxing (WASM isolation)
 - ✅ Capability-based security (no network/filesystem access)
 - ✅ Deterministic execution (fuel metering prevents DoS)
 - ✅ Future ZK-policy proofs (RISC0 integration path)
 
 ### Performance Target
+
 - Policy eval: <5ms p50 (vs current <10ms)
 - Memory overhead: <5MB per policy
 
 ### Validation
+
 ```bash
 # Compile policy to WASM
 cargo run --bin policy-compiler -- \
@@ -137,6 +153,7 @@ curl -X POST /api/v1/check \
 ## 3. Ledger: Optimize Anchoring with Compressed NFTs
 
 ### Current State
+
 - Dual-chain anchoring (Base L2 + Solana)
 - Direct Anchor program calls
 - ~0.00025 SOL per batch (~$0.05)
@@ -144,6 +161,7 @@ curl -X POST /api/v1/check \
 ### Upgrade Path
 
 #### Dependencies to Add
+
 ```toml
 mpl-bubblegum = "1.4"          # Metaplex compressed NFTs
 spl-account-compression = "0.3" # Solana state compression
@@ -152,6 +170,7 @@ spl-account-compression = "0.3" # Solana state compression
 #### Implementation (~15 LoC)
 
 **File**: `contracts/solana/programs/guardrail/src/lib.rs` (extend)
+
 ```rust
 use mpl_bubblegum::state::metaplex_adapter::MetadataArgs;
 
@@ -181,11 +200,13 @@ pub fn store_batch_compressed(
 ```
 
 **File**: `backend/chain-anchor/src/solana.rs` (modify)
+
 - Replace `anchor_to_solana()` with `anchor_to_solana_compressed()`
 - Use `mpl-bubblegum` SDK for compressed minting
 - Store compressed NFT address in `anchor_batches` table
 
 #### Configuration
+
 ```toml
 # .env
 SOLANA_COMPRESSION_ENABLED=true
@@ -193,16 +214,19 @@ SOLANA_COMPRESSION_TREE_DEPTH=14  # 16,384 batches per tree
 ```
 
 ### Cost Savings
+
 - **Before**: 0.00025 SOL/batch (~$0.05)
 - **After**: 0.00001 SOL/batch (~$0.002) - **96% reduction**
 - Annual savings (10k batches): ~$480
 
 ### Security Benefits
+
 - ✅ Immutable NFT metadata (tamper-proof)
 - ✅ Public verifiability via Solana explorers
 - ✅ Future ZK compression integration (Solana roadmap)
 
 ### Validation
+
 ```bash
 # Anchor batch with compression
 ./scripts/anchor_batch.sh --compressed
@@ -216,6 +240,7 @@ solana confirm -v <signature>
 ## 4. Runtime Invariants via Miri + Fuzzing
 
 ### Current State
+
 - Rust safety (memory, concurrency)
 - No explicit runtime checks for Solana edge cases
 - No fuzzing infrastructure
@@ -225,6 +250,7 @@ solana confirm -v <signature>
 #### CI/CD Integration (~10 LoC)
 
 **File**: `.github/workflows/security.yml` (new)
+
 ```yaml
 name: Security Checks
 
@@ -251,6 +277,7 @@ jobs:
 ```
 
 **File**: `backend/fuzz/Cargo.toml` (new)
+
 ```toml
 [package]
 name = "guardrail-fuzz"
@@ -262,6 +289,7 @@ guardrail-shared = { path = "../shared" }
 ```
 
 **File**: `backend/fuzz/fuzz_targets/policy_eval.rs` (new)
+
 ```rust
 #![no_main]
 use libfuzzer_sys::fuzz_target;
@@ -276,6 +304,7 @@ fuzz_target!(|data: &[u8]| {
 #### Runtime Assertions (~5 LoC)
 
 **File**: `backend/chain-anchor/src/solana.rs` (modify)
+
 ```rust
 pub async fn anchor_to_solana(...) -> Result<(String, i64)> {
     // Invariant: Merkle root must be 32 bytes
@@ -293,12 +322,14 @@ pub async fn anchor_to_solana(...) -> Result<(String, i64)> {
 ```
 
 ### Security Benefits
+
 - ✅ Catches undefined behavior at build time (Miri)
 - ✅ Discovers edge cases in policy/anchor logic (fuzzing)
 - ✅ Zero runtime overhead (asserts strip in release)
 - ✅ Prevents Solana rent exploits (balance checks)
 
 ### Validation
+
 ```bash
 # Run Miri locally
 cargo +nightly miri test
@@ -315,29 +346,34 @@ cargo clippy -- -D warnings
 ## Implementation Roadmap
 
 ### Phase 1: Foundation ✅
+
 - [x] Add dependencies to workspace `Cargo.toml`
 - [x] Create `identity-service/src/vc.rs` (BBS+ issuance/verify/presentation)
 - [x] Create `policy-engine/src/wasm_runtime.rs` (Wasmtime, fuel, Linker, wipe)
 - [x] Fuzz target `policy_eval` (policy_engine::fuzz_eval_input)
 
 ### Phase 2: SSI Integration ✅
+
 - [x] Implement VC issuance/verification and policy-attributes endpoint
 - [ ] Database table for VC metadata (optional; VCs are self-contained)
 - [ ] Extend Solana program for VC revocation roots (backlog)
 - [ ] Integration tests (backlog)
 
 ### Phase 3: eWASM Policies ✅
+
 - [x] WASM runtime (Wasmtime, no WASI)
 - [x] Feature flag + regorus fallback; `POLICY_WASM_PATH` env
 - [ ] Policy compiler script (use `opa build` externally)
 - [ ] Benchmark performance (backlog)
 
 ### Phase 4: Compressed NFTs (Backlog)
+
 - [x] Feature `compressed-nfts` and stub `anchor_to_solana_compressed()`
 - [ ] Integrate `mpl-bubblegum` / SPL compression for batch anchoring
 - [ ] Test on devnet; measure cost savings
 
 ### Phase 5: Hardening (Ongoing)
+
 - [x] CI job `backend-hardening-features` (wasm-policies, vc-credentials, compressed-nfts)
 - [ ] Miri in CI (optional)
 - [ ] Full security audit
@@ -348,11 +384,13 @@ cargo clippy -- -D warnings
 ## Metrics & Validation
 
 ### Bundle Size (Target: <5 new crates)
+
 ```bash
 cargo tree --depth 1 | grep -E "(ssi|wasmtime|mpl-bubblegum)"
 ```
 
 ### Performance (Target: <10ms policy eval)
+
 ```bash
 # Before
 wrk -t4 -c100 -d30s http://localhost:3002/api/v1/check
@@ -362,12 +400,14 @@ wrk -t4 -c100 -d30s http://localhost:3002/api/v1/check
 ```
 
 ### Cost Savings (Target: 96% reduction)
+
 ```bash
 # Monitor Solana txn costs
 solana balance <anchor-wallet>
 ```
 
 ### Security Coverage
+
 ```bash
 # Miri coverage
 cargo +nightly miri test --all-features
@@ -404,16 +444,19 @@ export SOLANA_COMPRESSION_ENABLED=false
 ## Ethical Guardrails
 
 ### Privacy-Preserving by Default
+
 - VCs use BBS+ for selective disclosure
 - Logs never contain raw credential data
 - Policy decisions are auditable without exposing PII
 
 ### Transparency
+
 - All on-chain anchors are publicly verifiable
 - Compressed NFT metadata links to batch details
 - Revocation registry is immutable
 
 ### Accessibility
+
 - WASM policies can run in browser (future: client-side verification)
 - Compressed NFTs reduce costs for smaller deployments
 - Open-source SSI primitives (no vendor lock-in)
@@ -422,7 +465,7 @@ export SOLANA_COMPRESSION_ENABLED=false
 
 ## Next Steps
 
-1. **Review this plan** with the team
+1. **Review**
 2. **Approve dependency additions** (5 new crates total)
 3. **Create feature branch**: `feat/security-upgrades`
 4. **Start Phase 1** implementation

@@ -5,6 +5,7 @@
 ### ✅ Implemented Security Measures
 
 #### Network Security
+
 - [x] All internal services bound to `127.0.0.1` (localhost only)
 - [x] Database (Postgres) not exposed to public internet
 - [x] Cache (Redis) not exposed to public internet  
@@ -12,6 +13,7 @@
 - [x] Internal microservices (ports 3001-3004) not exposed
 
 #### Application Security
+
 - [x] CORS removed from internal services
 - [x] Cryptographically secure JWT secret (256-bit)
 - [x] Cryptographically secure NextAuth secret (256-bit)
@@ -20,6 +22,7 @@
 - [x] Rate limiting enabled on API Gateway
 
 #### Data Security
+
 - [x] Passwords hashed with Argon2
 - [x] Database credentials use strong passwords
 - [x] Secrets stored in `.env` (not committed to git)
@@ -27,6 +30,7 @@
 ### 🔄 Recommended Before Production
 
 #### Infrastructure
+
 - [ ] **Enable Docker user namespaces** - Run containers as non-root
   ```yaml
   # Add to docker-compose.yml services
@@ -58,6 +62,7 @@
   ```
 
 #### Application
+
 - [ ] **Implement service-to-service auth middleware**
   - API Gateway adds `X-Service-Auth` header
   - Internal services validate header against `SERVICE_AUTH_SECRET`
@@ -72,6 +77,7 @@
   - Log all blockchain anchoring events
 
 #### Secrets Management
+
 - [ ] **Migrate to cloud secret manager**
   - AWS Secrets Manager
   - Google Secret Manager
@@ -83,6 +89,7 @@
   - Rotate API keys on compromise
 
 #### Monitoring & Alerting
+
 - [ ] **Set up intrusion detection**
   - Falco for container runtime security
   - OSSEC for host-based IDS
@@ -115,17 +122,20 @@
 ### 📋 Compliance Considerations
 
 #### SOC 2 Type II
+
 - ✅ Access controls implemented
 - ✅ Encryption in transit (via HTTPS in production)
 - ⚠️  Encryption at rest (requires database-level encryption)
 - ⚠️  Audit logging (requires SIEM integration)
 
 #### GDPR
+
 - ✅ User data deletion capability (soft delete in database)
 - ⚠️  Data export capability (needs implementation)
 - ⚠️  Consent management (needs implementation)
 
 #### PCI DSS (if handling payments)
+
 - ✅ Strong cryptography (Argon2, 256-bit secrets)
 - ⚠️  Network segmentation (requires firewall rules)
 - ⚠️  Vulnerability scanning (requires automated scanning)

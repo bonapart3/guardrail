@@ -82,6 +82,7 @@ guardrail/
 ### Check Action (Primary SDK Interface)
 
 **Request:**
+
 ```json
 {
   "identity_id": "uuid",
@@ -97,6 +98,7 @@ guardrail/
 ```
 
 **Response:**
+
 ```json
 {
   "decision": "REQUIRE_APPROVAL",
@@ -109,6 +111,7 @@ guardrail/
 ## Data Flow
 
 ### Policy Check Flow
+
 1. Customer System → `POST /api/v1/check`
 2. API Gateway authenticates
 3. Identity Service retrieves identity + credentials (or policy-attributes with optional VP for minimal disclosure)
@@ -118,6 +121,7 @@ guardrail/
 7. Return decision
 
 ### Anchor Flow (Scheduled)
+
 1. Query uncommitted events
 2. Build Merkle tree from event hashes
 3. Submit root to Solana (default); optionally Ethereum L2 when `ETHEREUM_ENABLED=true`
@@ -127,11 +131,13 @@ guardrail/
 ## Security Model
 
 ### Authentication
+
 - Console: JWT (Supabase Auth)
 - API: API Key + Secret (hashed with Argon2)
 - Internal: mTLS
 
 ### RBAC Roles
+
 - `super_admin`: Full access
 - `risk_officer`: Approvals, all events
 - `compliance`: Read-only audit, exports

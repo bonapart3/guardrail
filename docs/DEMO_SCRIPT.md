@@ -3,10 +3,12 @@
 **Goal:** Demonstrate the high-performance Rust binary `guardraild` enforcing policies and creating audit trails without a frontend or complex microservices.
 
 **Prerequisites:**
+
 - `guardraild` running (`cargo run -p guardraild`)
 - `curl` or similar HTTP client installed.
 
 **Structure:**
+
 1.  **Setup (0-10s):** Initialize a strict policy via API.
 2.  **The Attack (10-30s):** Simulate a "Rogue Agent" transaction via API.
 3.  **The Defense (30-45s):** Show the immediate rejection and policy reason.
