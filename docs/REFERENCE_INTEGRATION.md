@@ -43,4 +43,7 @@ curl -X POST "$GUARDRAIL_BASE_URL/api/v1/identities" \
 - Reject: `POST /api/v1/approvals/:id/reject` with `{ "reason": "why" }`
 - Responses include `decision_id`, `required_role`, `required_approvers` (from the action payload), and `reasons` for transparency.
 
+## 7) Privacy-preserving path (optional)
+- When the identity service is built with `vc-credentials`, you can pass a Verifiable Presentation to `POST /api/v1/identities/:id/credentials/policy-attributes` with body `{ "presentation": <VP> }`. The API returns only proof-verified attributes (e.g. `kyc_level`, `roles`) for use in policy checks, so Rego never sees full PII. If no VP is provided, the service returns stored credentials and logs a full-disclosure warning.
+
 These steps give you an end-to-end path: bot → GuardRail decision → human approval → auditable execution.

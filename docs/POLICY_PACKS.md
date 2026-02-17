@@ -9,7 +9,8 @@ Ready-to-use Rego bundles you can load into the policy engine via `/api/v1/polic
 
 ## Load a pack (example)
 ```bash
-# assumes POLICY_ENGINE_URL=http://localhost:4002 or through API Gateway
+# Policy engine default port 3002; or use API gateway (3000)
+# Example: POLICY_ENGINE_URL=http://localhost:3002
 curl -X POST "$POLICY_ENGINE_URL/api/v1/policies" \
   -H "Content-Type: application/json" \
   -d @<(cat <<'JSON'

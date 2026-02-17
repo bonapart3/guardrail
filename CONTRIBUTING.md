@@ -16,7 +16,7 @@ Thanks for helping make GuardRail production-ready. Please follow these conventi
 4. Run the required checks locally and paste their command output in the PR body:
    - `SQLX_OFFLINE=1 cargo check --all-targets`
    - `cargo fmt -- --check`
-   - `cargo clippy --all-targets --all-features -D warnings`
+   - `cargo clippy --all-targets -- -D warnings` (for hardening crates: add `--features wasm-policies,vc-credentials,compressed-nfts` as needed)
    - `cargo test --all` (or scoped if appropriate)
    - `npm run lint && npm run type-check` (frontend)
    - `npm test` or Playwright specs when UI changes are user-facing

@@ -26,16 +26,18 @@ GuardRail gives desks and platforms KYC-aware identities, policy-based approvals
 
 ### Three Pillars
 
-1. **Identity Layer** - Unified identity management for humans, AI agents, and organizations with credential attestations
-2. **Policy Engine** - OPA/Rego-based policy evaluation with real-time decision making
-3. **Movement Ledger** - Append-only, hash-chained audit trail with blockchain anchoring
+1. **Identity Layer** - Unified identity management for humans, AI agents, and organizations; optional BBS+ Verifiable Credentials for privacy-preserving KYC (selective disclosure)
+2. **Policy Engine** - In-process Rego evaluation (regorus) with optional in-process WASM (Wasmtime) for sandboxed policies; real-time decisions, no separate OPA binary
+3. **Movement Ledger** - Append-only, hash-chained audit trail with blockchain anchoring (Solana default; Base optional)
 
 ### Key Capabilities
 
 - **Policy-Based Control**: Define complex rules in Rego (same as Kubernetes, Netflix, Uber)
+- **In-Process WASM (optional)**: Load pre-compiled Rego→WASM via `POLICY_WASM_PATH`; fuel cap, zero host functions, memory wipe; fallback to regorus
+- **Privacy-Preserving Credentials**: BBS+ VCs and `POST /identities/:id/credentials/policy-attributes` with optional Verifiable Presentation so Rego sees only minimal claims
 - **Multi-Signer Approvals**: Route high-risk actions to human reviewers
-- **Tamper-Evident Logs**: Hash-chained events with Merkle proofs
-- **Dual-Chain Anchoring**: Commit audit roots to Ethereum L2 + Solana
+- **Tamper-Evident Logs**: Hash-chained events with Merkle proofs; **verify-proof** API and offline CLI for auditors
+- **Anchoring**: Solana-first (Base off by default); batch Merkle roots; optional Solana compression path (feature-gated)
 - **Agent Guardrails**: Per-agent identities, credentials, and policies that distinguish human vs AI-initiated actions
 - **Policy Packs (ready-made Rego)**: Tiered withdrawal limits per KYC level, 4/6-eyes for large transfers, sanctions/blocklist hooks
 - **Kill Switch & Freezes**: Emergency stop for specific identities, wallets, or asset types
@@ -55,19 +57,18 @@ GuardRail gives desks and platforms KYC-aware identities, policy-based approvals
 │   Identity    │      │  Policy Engine  │      │ Movement Ledger │
 │  Service (1)  │      │      (2)        │      │      (3)        │
 │               │      │                 │      │                 │
-│ • Identities  │◄────►│ • Rego Eval     │◄────►│ • Event Store   │
-│ • Keys/Wallets│      │ • Policy CRUD   │      │ • Hash Chain    │
-│ • Credentials │      │ • Simulation    │      │ • Merkle Proofs │
+│ • Identities  │◄────►│ • Rego / WASM   │◄────►│ • Event Store   │
+│ • Keys/VCs    │      │ • Policy CRUD   │      │ • Hash Chain    │
+│ • Policy Attrs│      │ • Simulation    │      │ • Merkle Proofs │
 └───────────────┘      └─────────────────┘      └────────┬────────┘
                                                          │
                                                          ▼
                                                ┌─────────────────┐
                                                │  Chain Anchor   │
                                                │      (4)        │
-                                               │                 │
                                                │ • Batch Commits │
-                                               │ • Ethereum L2   │
-                                               │ • Solana        │
+                                               │ • Solana (default) │
+                                               │ • verify-proof  │
                                                └─────────────────┘
 ```
 
@@ -116,6 +117,30 @@ cargo run --bin chain-anchor
 cd ../frontend && npm install && npm run dev
 ```
 
+### Optional: Policy Engine with WASM
+
+To use in-process WASM instead of regorus (e.g. for stricter sandboxing):
+
+```bash
+# Build policy to WASM (OPA; run from repo root)
+opa build -t wasm -e data.guardrail -o policy.wasm policy.rego
+
+# Run policy-engine with WASM (env only; no new toggles)
+export POLICY_WASM_PATH=./policy.wasm
+cargo run -p policy-engine --features wasm-policies
+```
+
+If `POLICY_WASM_PATH` is unset, the engine uses regorus (default).
+
+### Optional: Hardening features (compile-time)
+
+```bash
+# Build with all hardening features (CI verifies on ubuntu-latest)
+cargo build -p policy-engine --features wasm-policies
+cargo build -p identity-service --features vc-credentials
+cargo build -p chain-anchor --features compressed-nfts
+```
+
 ### Useful Commands
 
 ```bash
@@ -124,6 +149,9 @@ cd ../frontend && npm install && npm run dev
 ./scripts/stop.sh           # Stop all services
 ./scripts/logs.sh           # View all logs
 ./scripts/logs.sh policy    # View policy engine logs
+
+# Offline Merkle proof verification (auditors; no DB)
+cargo run -p chain-anchor -- verify-proof --event-hash <HASH> --merkle-root <ROOT> --proof '<JSON>'
 ```
 
 ### Default Credentials
@@ -136,12 +164,13 @@ cd ../frontend && npm install && npm run dev
 ```
 guardrail/
 ├── backend/
-│   ├── shared/              # Common types, errors, utilities
+│   ├── shared/              # Common types, errors, crypto (Merkle proofs)
 │   ├── api-gateway/         # Auth, routing, rate limiting
-│   ├── identity-service/    # Identity CRUD, keys, credentials
-│   ├── policy-engine/       # Rego evaluation, policy management
+│   ├── identity-service/    # Identity CRUD, keys, credentials, VC (vc-credentials)
+│   ├── policy-engine/       # Rego (regorus) + optional WASM (wasm-policies), lib + fuzz
 │   ├── movement-ledger/     # Event sourcing, hash chains
-│   └── chain-anchor/        # Blockchain anchoring
+│   ├── chain-anchor/        # Anchoring, verify-proof API + offline CLI (compressed-nfts)
+│   └── fuzz/                # Fuzz targets (policy_eval, etc.)
 ├── frontend/
 │   ├── app/                 # Next.js 14 app router
 │   ├── components/          # React components
@@ -300,7 +329,8 @@ decision = client.check_withdrawal(
   - `withdrawal_tiers.rego`: KYC-tiered limits, new-address friction, 4/6-eyes escalation, kill switches
   - `sanctions_blocklist.rego`: sanctions deny/escalate + destination blocklists
   - `agent_guardrails.rego`: AI-specific caps, beneficiary-change blocks, strategy allow-list
-- Import with: `curl -X POST $POLICY_ENGINE_URL/api/v1/policies -d '{\"name\":\"withdrawal-tiers\",\"rego_source\":\"$(cat backend/policy-engine/policy-packs/withdrawal_tiers.rego)\"}'` (see `docs/POLICY_PACKS.md` for full snippets).
+- Import with: `curl -X POST $POLICY_ENGINE_URL/api/v1/policies -d '{"name":"withdrawal-tiers","description":"...","rego_source":"$(cat backend/policy-engine/policy-packs/withdrawal_tiers.rego)"}'` (see `docs/POLICY_PACKS.md` for full snippets).
+- Policy engine default port: **3002** (or via API gateway).
 
 ## Performance Targets
 

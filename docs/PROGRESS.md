@@ -240,10 +240,33 @@ Full MVP implementation complete. All core services, frontend console, smart con
 
 ---
 
+---
+
+## Session 8: Security Hardening (2026-02-13)
+
+### Completed
+- **Policy engine**: In-process eWASM via Wasmtime (feature `wasm-policies`). Load pre-compiled WASM from `POLICY_WASM_PATH`; fuel cap 5M, zero host functions, input memory wipe; fallback to regorus. Library + fuzz target for policy input shapes.
+- **Identity**: BBS+ Verifiable Credentials (feature `vc-credentials`). Issuance/verification/presentation in `vc.rs`; `POST /identities/:id/credentials/policy-attributes` with optional VP for minimal disclosure; full-disclosure path logged when no VP.
+- **Chain anchor**: `POST /api/v1/anchors/verify-proof` for Merkle inclusion; offline CLI `chain-anchor verify-proof --event-hash ... --merkle-root ... --proof '...'`. Solana default, Base off by default; `compressed-nfts` feature stub for future Bubblegum.
+- **CI**: Job `backend-hardening-features` (ubuntu-latest) builds policy-engine (wasm-policies), identity-service (vc-credentials), chain-anchor (compressed-nfts).
+- **Docs**: README, ARCHITECTURE, DEPLOYMENT, SECURITY_HARDENING, SECURITY_UPGRADES_PLAN, POLICY_PACKS, REFERENCE_INTEGRATION updated.
+
+### Files Touched
+- `backend/policy-engine/` (lib.rs, wasm_runtime.rs, main.rs, Cargo.toml)
+- `backend/identity-service/` (main.rs, vc.rs, Cargo.toml)
+- `backend/chain-anchor/` (main.rs, Cargo.toml)
+- `backend/fuzz/` (Cargo.toml, policy_eval.rs)
+- `backend/Cargo.toml` (workspace deps)
+- `.github/workflows/ci.yml`
+- `README.md`, `docs/*.md`, `SECURITY_HARDENING.md`
+
+---
+
 ## Next Steps
 
 1. **Testing**: Add comprehensive unit and integration tests
-2. **Deployment**: Deploy to staging environment
-3. **Documentation**: Generate OpenAPI spec, write deployment guide
+2. **Deployment**: Deploy to staging environment (see `docs/DEPLOYMENT.md`)
+3. **Documentation**: Generate OpenAPI spec
 4. **Security Audit**: Review authentication and authorization
 5. **Performance**: Load testing and optimization
+6. **Compression**: Implement Bubblegum/SPL batch anchoring (Phase 4)

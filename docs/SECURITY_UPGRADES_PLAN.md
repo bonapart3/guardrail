@@ -1,19 +1,19 @@
 # GuardRail Security & Architecture Upgrades Plan
 
-**Status**: Implementation Ready  
+**Status**: Phases 1–3 Implemented (v0.1-hardening)  
 **Target**: Zero-bloat, cutting-edge security hardening  
-**Estimated LoC Impact**: ~85 new, ~30 removed (net +55)
+**Remaining**: Phase 4 (compression pilot), Phase 5 (Miri + fuzz in CI)
 
 ---
 
 ## Overview
 
-This plan implements four major security and architecture upgrades to the GuardRail system:
+This plan implements four major security and architecture upgrades. **Implemented:**
 
-1. **SSI/VC Integration** - Self-sovereign identity with verifiable credentials
-2. **eWASM Policy Engine** - Sandboxed, in-process policy execution
-3. **Compressed NFT Anchoring** - Optimized Solana anchoring with compression
-4. **Runtime Invariants** - Build-time and runtime safety checks
+1. **SSI/VC Integration** ✅ — BBS+ VCs, policy-attributes endpoint, selective disclosure (feature `vc-credentials`)
+2. **eWASM Policy Engine** ✅ — Wasmtime in-process, fuel cap, zero host functions, memory wipe (feature `wasm-policies`, env `POLICY_WASM_PATH`)
+3. **Compressed NFT Anchoring** — Stub in place (feature `compressed-nfts`); full Bubblegum batch pilot in backlog
+4. **Runtime Invariants** — Fuzz target for policy input shapes; Miri in CI optional
 
 ---
 
@@ -92,51 +92,23 @@ curl -X POST /api/v1/credentials/verify \
 
 ## 2. Policy Engine: eWASM for Dynamic, Sandboxed Execution
 
-### Current State
-- OPA/Rego via `regorus` crate (in-process, good)
-- Policies loaded from PostgreSQL
-- No sandboxing beyond Rust safety
+### Current State (Implemented)
+- Rego via `regorus` (in-process) with **optional** Wasmtime in-process WASM when `POLICY_WASM_PATH` is set
+- Policies loaded from PostgreSQL; single pre-compiled WASM module at startup
+- Sandbox: fuel cap 5M, zero host functions (Linker), input memory wiped after eval
 
-### Upgrade Path
+### Implemented
 
-#### Dependencies to Add
-```toml
-wasmtime = "26.0"              # WASM runtime
-wasmtime-wasi = "26.0"         # WASI support (minimal)
-rego-wasm = "0.1"              # Rego → WASM compiler (custom or use regorus AOT)
-```
+**File**: `backend/policy-engine/src/wasm_runtime.rs`
+- `WasmPolicyEngine` with `Engine` + `Module`; `Linker::new` (no imports)
+- `evaluate()` — write input to linear memory, call `eval`/`opa_eval`, map return code to Decision; trap → "policy timeout (out of fuel)"
+- Fuel: `store.set_fuel(WASM_FUEL_CAP)` (5_000_000)
 
-#### Implementation (~30 LoC)
+**File**: `backend/policy-engine/src/main.rs`
+- Feature `wasm-policies`; `PolicyEngine.wasm_engine: Option<WasmPolicyEngine>`
+- Load WASM at startup from `POLICY_WASM_PATH`; fallback to regorus
 
-**File**: `backend/policy-engine/src/wasm_runtime.rs` (new)
-- `WasmPolicyEngine` struct wrapping `wasmtime::Engine`
-- `load_policy_wasm()` - Load compiled WASM policy
-- `evaluate_wasm()` - Execute policy in sandbox
-- Configure WASM limits (memory: 10MB, fuel: 1M instructions)
-
-**File**: `backend/policy-engine/src/main.rs` (modify)
-- Add feature flag: `wasm-policies` (default off for gradual rollout)
-- Fallback to `regorus` if WASM disabled
-- Add endpoint: `POST /policies/:id/compile` (Rego → WASM)
-
-**Build-time Compilation**
-```bash
-# Add to build_orchestrator.sh
-if [ "$WASM_POLICIES" = "true" ]; then
-  cargo build --features wasm-policies
-  # Pre-compile default policies to WASM
-  ./scripts/compile_policies_to_wasm.sh
-fi
-```
-
-#### Policy WASM Interface
-```rust
-// Exported by WASM module
-#[no_mangle]
-pub extern "C" fn evaluate(input_ptr: *const u8, input_len: usize) -> i32 {
-    // 0 = ALLOW, 1 = DENY, 2 = REQUIRE_APPROVAL
-}
-```
+**Build:** `opa build -t wasm -e data.guardrail -o policy.wasm policy.rego` (external); no `POST /policies/:id/compile` in codebase.
 
 ### Security Benefits
 - ✅ Memory-safe sandboxing (WASM isolation)
@@ -342,35 +314,34 @@ cargo clippy -- -D warnings
 
 ## Implementation Roadmap
 
-### Phase 1: Foundation (Week 1)
-- [ ] Add dependencies to `Cargo.toml`
-- [ ] Create `identity-service/src/vc.rs` skeleton
-- [ ] Create `policy-engine/src/wasm_runtime.rs` skeleton
-- [ ] Set up fuzzing infrastructure
+### Phase 1: Foundation ✅
+- [x] Add dependencies to workspace `Cargo.toml`
+- [x] Create `identity-service/src/vc.rs` (BBS+ issuance/verify/presentation)
+- [x] Create `policy-engine/src/wasm_runtime.rs` (Wasmtime, fuel, Linker, wipe)
+- [x] Fuzz target `policy_eval` (policy_engine::fuzz_eval_input)
 
-### Phase 2: SSI Integration (Week 2)
-- [ ] Implement VC issuance/verification
-- [ ] Add database migrations
-- [ ] Extend Solana program for VC roots
-- [ ] Write integration tests
+### Phase 2: SSI Integration ✅
+- [x] Implement VC issuance/verification and policy-attributes endpoint
+- [ ] Database table for VC metadata (optional; VCs are self-contained)
+- [ ] Extend Solana program for VC revocation roots (backlog)
+- [ ] Integration tests (backlog)
 
-### Phase 3: eWASM Policies (Week 3)
-- [ ] Implement WASM runtime
-- [ ] Create policy compiler script
-- [ ] Add feature flag + fallback logic
-- [ ] Benchmark performance
+### Phase 3: eWASM Policies ✅
+- [x] WASM runtime (Wasmtime, no WASI)
+- [x] Feature flag + regorus fallback; `POLICY_WASM_PATH` env
+- [ ] Policy compiler script (use `opa build` externally)
+- [ ] Benchmark performance (backlog)
 
-### Phase 4: Compressed NFTs (Week 4)
-- [ ] Integrate `mpl-bubblegum`
-- [ ] Update Solana anchoring logic
-- [ ] Test on devnet
-- [ ] Measure cost savings
+### Phase 4: Compressed NFTs (Backlog)
+- [x] Feature `compressed-nfts` and stub `anchor_to_solana_compressed()`
+- [ ] Integrate `mpl-bubblegum` / SPL compression for batch anchoring
+- [ ] Test on devnet; measure cost savings
 
-### Phase 5: Hardening (Week 5)
-- [ ] Add runtime assertions
-- [ ] Set up CI/CD for Miri + fuzzing
-- [ ] Run full security audit
-- [ ] Document new features
+### Phase 5: Hardening (Ongoing)
+- [x] CI job `backend-hardening-features` (wasm-policies, vc-credentials, compressed-nfts)
+- [ ] Miri in CI (optional)
+- [ ] Full security audit
+- [x] Docs updated (README, ARCHITECTURE, DEPLOYMENT, SECURITY_HARDENING)
 
 ---
 

@@ -160,9 +160,16 @@ All core components implemented. Ready for testing and deployment.
 
 - [ ] OpenAPI spec generation
 - [ ] SDK README and examples
-- [ ] Deployment guide
+- [x] Deployment guide (`docs/DEPLOYMENT.md`; includes POLICY_WASM_PATH, hardening builds, verify-proof CLI)
 
 ---
+
+### Security Hardening (v0.1-hardening) ✅
+
+- [x] In-process WASM policy engine (wasm-policies, POLICY_WASM_PATH)
+- [x] BBS+ VC and policy-attributes endpoint (vc-credentials)
+- [x] Chain anchor verify-proof API + offline CLI; Solana default
+- [x] CI job for hardening features
 
 ## Backlog 📋
 

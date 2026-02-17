@@ -40,9 +40,10 @@ Optional but recommended for prod:
 
 - `RATE_LIMIT_REQUESTS` / `RATE_LIMIT_WINDOW_SECS` (e.g., 200, 60)
 - `MAX_BODY_BYTES` (e.g., 1048576)
-- Blockchain testnets:
-  - `ETHEREUM_RPC_URL`, `ETHEREUM_PRIVATE_KEY`, `ETHEREUM_CONTRACT_ADDRESS`
-  - `SOLANA_RPC_URL`, `SOLANA_PRIVATE_KEY`, `SOLANA_PROGRAM_ID`
+- **Policy engine WASM** (optional): `POLICY_WASM_PATH=/path/to/policy.wasm` — when set, policy-engine uses in-process Wasmtime instead of regorus. Build WASM with `opa build -t wasm -e data.guardrail -o policy.wasm policy.rego`.
+- Blockchain: **Solana** is the default anchor; Base is off unless enabled:
+  - `ETHEREUM_ENABLED=true` plus `ETHEREUM_RPC_URL`, `ETHEREUM_PRIVATE_KEY`, `ETHEREUM_CONTRACT_ADDRESS` for Base L2
+  - `SOLANA_ENABLED=true` plus `SOLANA_RPC_URL`, `SOLANA_PRIVATE_KEY`, `SOLANA_PROGRAM_ID`
 - Observability: `SENTRY_DSN`, `AXIOM_API_TOKEN`
 
 ## 3) Local “pilot” run (one box, no Docker)
@@ -109,10 +110,15 @@ Action: keep using built-in auth; rotate `JWT_SECRET` and `NEXTAUTH_SECRET` for 
 ## 8) Build commands (CI or manual)
 
 ```bash
-# Rust
+# Rust (default)
 cargo fmt -- --check
-cargo clippy --all-targets --all-features -- -D warnings
+cargo clippy --all-targets -- -D warnings
 cargo test --all
+
+# Rust with hardening features (optional; CI runs on ubuntu-latest)
+cargo build -p policy-engine --features wasm-policies
+cargo build -p identity-service --features vc-credentials
+cargo build -p chain-anchor --features compressed-nfts
 
 # Frontend
 cd frontend
@@ -120,6 +126,15 @@ npm install
 npm run lint
 npm run type-check
 npm run build
+```
+
+**Offline proof verification (auditors):** no DB or server required:
+
+```bash
+cargo run -p chain-anchor -- verify-proof \
+  --event-hash <hex_hash> \
+  --merkle-root <hex_root> \
+  --proof '[{"hash":"...","position":"Left"},...]'
 ```
 
 ## 9) Production run (single host)
@@ -151,7 +166,7 @@ Reverse-proxy (nginx/Caddy) routes:
 ## 11) Nice-to-haves (future)
 
 - Move Redis/Postgres to managed services.
-- Add CI steps: `cargo fmt`, `cargo clippy`, `cargo test`, `npm run lint`, `npm run type-check`, `npm run build`, `docker build`, `trivy image`.
+- CI already includes: backend check/fmt/test, hardening-features build (wasm-policies, vc-credentials, compressed-nfts), frontend lint/typecheck/build, contract tests, Docker build on main.
 - Upgrade Next to 16.x when you’re ready to clear the remaining audit advisory.
 
 That’s it—fill `.env`, set the two DNS records in Cloudflare, run the build commands, and start the services. If you want me to wire CORS tightening and add a `CORS_ALLOWED_ORIGINS` env toggle, I can patch that next.

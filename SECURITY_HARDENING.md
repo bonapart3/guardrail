@@ -20,6 +20,23 @@ This document tracks security hardening measures applied to GuardRail.
   - `movement-ledger/src/main.rs`
   - `chain-anchor/src/main.rs`
 
+### Policy Engine (In-Process WASM)
+- [x] **eWASM + Wasmtime** - Optional in-process policy evaluation (feature `wasm-policies`, env `POLICY_WASM_PATH`)
+  - Strict config: no threads/SIMD, fuel cap 5M; out-of-fuel → Deny (DoS resistance)
+  - Zero host functions (Linker with no imports); no network/FS from policy code
+  - Input region zeroed after eval (memory wipe)
+  - Fallback to regorus when WASM not loaded; no new user-facing toggles
+
+### Identity (Privacy-Preserving Credentials)
+- [x] **BBS+ Verifiable Credentials** - Feature `vc-credentials`; issuance, verification, selective-disclosure presentations
+  - `POST /identities/:id/credentials/policy-attributes` with optional Verifiable Presentation so Rego sees minimal claims only
+  - Full-disclosure path logged when no VP provided (`tracing::warn`)
+
+### Chain Anchor (Verifiability)
+- [x] **Verify-Proof** - `POST /api/v1/anchors/verify-proof` for Merkle inclusion; offline CLI for auditors (`chain-anchor verify-proof --event-hash ... --merkle-root ... --proof '...'`)
+- [x] **Solana default, Base optional** - `ETHEREUM_ENABLED` defaults to false; lean deploys are Solana-only
+- [x] **Compression path** - Feature `compressed-nfts` stub for future Bubblegum/state compression
+
 ### Cryptographic Security
 - [x] **JWT Secret Generation** - Generated cryptographically secure 256-bit JWT_SECRET
 - [x] **NextAuth Secret Generation** - Generated cryptographically secure 256-bit NEXTAUTH_SECRET
@@ -76,5 +93,5 @@ python security/agents/config_inspector.py .
 
 ---
 
-**Last Updated:** 2026-02-13
-**Auditor:** Antigravity AI Security Agent
+**Last Updated:** 2026-02-13  
+**v0.1-hardening:** eWASM policy engine, BBS+ VC policy-attributes, verify-proof API + CLI, CI hardening-features job.
