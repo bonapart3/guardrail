@@ -11,6 +11,7 @@ use axum::{
     Json, Router,
 };
 use chrono::{DateTime, Utc};
+#[cfg(feature = "ethereum")]
 use ethers::{
     prelude::*,
     providers::{Http, Provider},
@@ -22,7 +23,9 @@ use guardrail_shared::{
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+#[cfg(feature = "solana")]
 use solana_client::rpc_client::RpcClient;
+#[cfg(feature = "solana")]
 use solana_sdk::{
     commitment_config::CommitmentConfig,
     instruction::{AccountMeta, Instruction},
@@ -80,17 +83,25 @@ impl Default for AnchorConfig {
     }
 }
 
+#[cfg(feature = "ethereum")]
 pub struct EthereumAnchor {
     pub provider: Provider<Http>,
     pub contract_address: Address,
     pub wallet: LocalWallet,
 }
 
+#[cfg(not(feature = "ethereum"))]
+pub struct EthereumAnchor;
+
+#[cfg(feature = "solana")]
 pub struct SolanaAnchor {
     pub client: RpcClient,
     pub program_id: Pubkey,
     pub payer: Keypair,
 }
+
+#[cfg(not(feature = "solana"))]
+pub struct SolanaAnchor;
 
 // ============================================================================
 // Request/Response Types
@@ -259,20 +270,19 @@ async fn anchor_to_ethereum(
     Ok((tx_hash, block_number))
 }
 
-#[cfg(feature = "compressed-nfts")]
+#[cfg(all(feature = "solana", feature = "compressed-nfts"))]
 async fn anchor_to_solana_compressed(
     _solana: &SolanaAnchor,
     _merkle_root: &str,
     _batch_id: &Uuid,
     _event_count: u32,
 ) -> Result<(String, i64)> {
-    // Use mpl-bubblegum / spl-account-compression to store root in compressed tree (~0.0001 SOL/tx).
-    // Requires CONFIG_COMPRESSION_TREE_PUBKEY and tree authority; extend IDL for root batches.
     Err(GuardRailError::ChainAnchor(
         "compressed-nfts: set CONFIG_COMPRESSION_TREE_PUBKEY and tree signer".into(),
     ))
 }
 
+#[cfg(feature = "solana")]
 /// Anchor to Solana (raw program or compressed mint when compressed-nfts enabled)
 async fn anchor_to_solana(
     solana: &SolanaAnchor,
@@ -287,11 +297,7 @@ async fn anchor_to_solana(
         return Ok((sig, slot));
     }
 
-    // Build instruction data (standard path)
-    // Format: [discriminator(8)] [merkle_root(32)] [batch_id(16)] [event_count(4)]
     let mut data = Vec::with_capacity(60);
-
-    // Discriminator for "store_batch" (first 8 bytes of SHA256("global:store_batch"))
     let discriminator = {
         let mut hasher = Sha256::new();
         hasher.update(b"global:store_batch");
@@ -299,28 +305,20 @@ async fn anchor_to_solana(
         hash[..8].to_vec()
     };
     data.extend_from_slice(&discriminator);
-
-    // Merkle root
     let root_bytes = hex::decode(merkle_root)
         .map_err(|e| GuardRailError::ChainAnchor(format!("Invalid merkle root: {}", e)))?;
     data.extend_from_slice(&root_bytes);
-
-    // Batch ID
     data.extend_from_slice(batch_id.as_bytes());
-
-    // Event count
     data.extend_from_slice(&event_count.to_le_bytes());
 
-    // Create instruction
     let instruction = Instruction {
         program_id: solana.program_id,
         accounts: vec![
-            AccountMeta::new(solana.payer.pubkey(), true), // payer/signer
+            AccountMeta::new(solana.payer.pubkey(), true),
         ],
         data,
     };
 
-    // Build and send transaction
     let recent_blockhash = solana
         .client
         .get_latest_blockhash()
@@ -346,6 +344,18 @@ async fn anchor_to_solana(
         .map_err(|e| GuardRailError::ChainAnchor(format!("Failed to get slot: {}", e)))?;
 
     Ok((signature.to_string(), slot as i64))
+}
+
+#[cfg(not(feature = "solana"))]
+async fn anchor_to_solana(
+    _solana: &SolanaAnchor,
+    _merkle_root: &str,
+    _batch_id: &Uuid,
+    _event_count: u32,
+) -> Result<(String, i64)> {
+    Err(GuardRailError::ChainAnchor(
+        "Solana support not compiled (enable 'solana' feature)".into(),
+    ))
 }
 
 // ============================================================================
@@ -1078,7 +1088,8 @@ fn run_verify_proof_cli(args: &[String]) -> bool {
         None
     };
 
-    // Initialize Solana (if enabled)
+    // Initialize Solana (if enabled and compiled with solana feature)
+    #[cfg(feature = "solana")]
     let solana = if config.solana_enabled {
         if let (Some(rpc_url), Some(program_id_str), Ok(private_key)) = (
             &config.solana_rpc_url,
@@ -1090,12 +1101,8 @@ fn run_verify_proof_cli(args: &[String]) -> bool {
             let program_id: Pubkey = program_id_str
                 .parse()
                 .map_err(|e| anyhow::anyhow!("Invalid Solana program ID: {}", e))?;
-
-            // Parse private key (base58 encoded)
             let payer = Keypair::from_base58_string(&private_key);
-
             tracing::info!("Solana anchor enabled: {}", program_id);
-
             Some(SolanaAnchor {
                 client,
                 program_id,
@@ -1108,6 +1115,8 @@ fn run_verify_proof_cli(args: &[String]) -> bool {
     } else {
         None
     };
+    #[cfg(not(feature = "solana"))]
+    let solana: Option<SolanaAnchor> = None;
 
     // Create app state
     let state = Arc::new(AppState {
