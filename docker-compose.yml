@@ -1,0 +1,51 @@
+version: '3.8'
+
+services:
+  # The consolidated GuardRail service
+  guardrail:
+    build:
+      context: .
+      dockerfile: backend/guardraild/Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      - DATABASE_URL=postgres://postgres:password@db:5432/guardrail
+      - REDIS_URL=redis://redis:6379
+      - ANCHOR_BATCH_SIZE=1000
+      - ANCHOR_INTERVAL_SECS=60
+      # Blockchain configuration (disabled by default)
+      - ETHEREUM_ENABLED=false
+      - SOLANA_ENABLED=false
+    depends_on:
+      - db
+      - redis
+    restart: unless-stopped
+
+  # Database
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: guardrail
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Redis (for caching/queues if needed)
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+
+volumes:
+  pgdata:
+  redisdata:

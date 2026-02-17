@@ -5,7 +5,7 @@ members = [
     "policy-engine",
     "movement-ledger",
     "chain-anchor",
-    "api-gateway",
+    "guardraild",
 ]
 resolver = "2"
 
