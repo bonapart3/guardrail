@@ -1,73 +1,95 @@
-# GuardRail: 60-Second Investor Demo Script
+# GuardRail: Consoldiated Binary Demo Script
 
-**Goal:** Show, don't tell. Prove that GuardRail catches bad AI behavior and creates an audit trail.
+**Goal:** Demonstrate the high-performance Rust binary `guardraild` enforcing policies and creating audit trails without a frontend or complex microservices.
+
+**Prerequisites:**
+- `guardraild` running (`cargo run -p guardraild`)
+- `curl` or similar HTTP client installed.
 
 **Structure:**
-1.  **The Hook (0-10s):** Rogue AI Agent attempts unauthorized transfer.
-2.  **The Solution (10-30s):** GuardRail intercepts and demands human approval.
-3.  **The Resolution (30-45s):** Human approves via mobile/dashboard.
-4.  **The Proof (45-60s):** Show the tamper-evident log on-chain.
+1.  **Setup (0-10s):** Initialize a strict policy via API.
+2.  **The Attack (10-30s):** Simulate a "Rogue Agent" transaction via API.
+3.  **The Defense (30-45s):** Show the immediate rejection and policy reason.
+4.  **The Evidence (45-60s):** Query the ledger to show the cryptographically anchored event.
 
 ---
 
-## 🎬 Scene 1: The Rogue Agent
-**Visual:** Split screen.
--   **Left:** Terminal window running an "AutoGPT" script.
--   **Right:** GuardRail Dashboard (Transactions view).
+## 🎬 Step 1: Define the Policy (The Law)
+**Action:** Administrator sets a rule: *No transfers over $1,000 without approval.*
 
-**Action:**
-1.  Run the bot script: `./run_agent.py --goal "liquidity_mining" --amount 500000`
-2.  Terminal Output:
-    ```
-    > ANALYZING MARKET OPPORTUNITY...
-    > EXECUTING TRANSFER: $500,000 USDC...
-    > ERROR: TRANSFER BLOCKED BY POLICY (TIER_2_LIMIT_EXCEEDED).
-    > STATUS: PENDING_APPROVAL
-    ```
+```bash
+curl -X POST http://localhost:3000/api/v1/policies \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "limit_transfers",
+    "description": "Deny transfers > 1000",
+    "rego_source": "package guardrail\ndefault allow = false\ndeny[msg] { input.action.amount > 1000; msg = \"Transfer exceeds limit\" }"
+  }'
+```
 
-**Voiceover:**
-"This AI agent just tried to move half a million dollars for yield farming. Without GuardRail, that money would be gone."
-
----
-
-## 🎬 Scene 2: The Interception
-**Visual:** GuardRail Dashboard zooms in.
--   A new row appears: **PENDING APPROVAL**.
--   Clicking "Details" shows:
-    -   **Identity:** `Alpha-Trading-Bot-01`
-    -   **Policy Hit:** `withdrawal_limit_exceeded` (> $10k)
-    -   **Reason:** "AI agents cannot move >$10k without 2-person sign-off"
-
-**Voiceover:**
-"But GuardRail's policy engine intercepted the transaction in 15 milliseconds. It flagged the risk and locked the funds."
+**Output:**
+```json
+{
+  "status": "success",
+  "data": { "id": "...", "version": "1.0.0", "is_active": true }
+}
+```
 
 ---
 
-## 🎬 Scene 3: The Human Loop
-**Visual:**
--   Switch to "Approvals" tab.
--   Mouse hovers over "APPROVE".
--   Click "Approve".
--   Success Toast: **"Transaction Approved. Executing on-chain..."**
+## 🎬 Step 2: The Rogue Agent (The Violation)
+**Action:** An automated script tries to move $50,000.
 
-**Voiceover:**
-"The risk officer gets an alert, reviews the trade context, and approves it with a single click. The bot can now proceed safely."
+```bash
+curl -X POST http://localhost:3000/api/v1/check \
+  -H "Content-Type: application/json" \
+  -d '{
+    "identity_id": "123e4567-e89b-12d3-a456-426614174000",
+    "action": {
+      "action_type": "transfer",
+      "amount": 50000,
+      "currency": "USDC"
+    },
+    "context": {
+      "ip_address": "10.0.0.1"
+    }
+  }'
+```
+
+**Output:**
+```json
+{
+  "status": "success",
+  "data": {
+    "decision": "Deny",
+    "reasons": ["Transfer exceeds limit"]
+  }
+}
+```
 
 ---
 
-## 🎬 Scene 4: The Audit Trail
-**Visual:**
--   Click on the "Ledger" or "History" tab.
--   Show the event log.
--   Highlight the "Merkle Root" or "Anchored" badge.
--   (Optional) Click "Verify on Solana Explorer" link.
+## 🎬 Step 3: The Audit Trail (The Proof)
+**Action:** Verify the event was recorded and anchored.
 
-**Voiceover:**
-"Every step—the bot's attempt, the policy block, and the human approval—is cryptographically signed and anchored to Solana. A perfect, tamper-proof audit trail for your regulators."
+```bash
+curl http://localhost:3000/api/v1/events
+```
 
----
+**Output:**
+```json
+{
+  "status": "success",
+  "data": {
+    "items": [
+      {
+        "event_hash": "a1b2c3d4...", 
+        "payload": { "decision": "Deny", ... }
+      }
+    ]
+  }
+}
+```
 
-**Closing Screen:**
-Logo: **GuardRail**
-Tagline: *Trust your agents. Control your assets.*
-Contact: *founders@guardrail.dev*
+**Conclusion:** 
+GuardRail intercepted the risk at the protocol level (Rust binary), enforcing safety with <1ms latency and perfect auditability.

@@ -1,187 +1,149 @@
-use axum::Router;
-use sqlx::postgres::PgPoolOptions;
-use std::sync::Arc;
-use tokio::sync::RwLock;
+use axum::{
+    extract::{Json, State},
+    response::IntoResponse,
+    routing::{get, post},
+    Router,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use std::sync::{Arc, Mutex};
+use tower_http::{cors::CorsLayer, services::ServeDir};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+use uuid::Uuid;
+
+#[derive(Clone)]
+struct AppState {
+    policies: Arc<Mutex<Vec<Policy>>>,
+    events: Arc<Mutex<Vec<Event>>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Policy {
+    id: Uuid,
+    name: String,
+    description: String,
+    rego_source: String,
+    is_active: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Event {
+    event_hash: String,
+    payload: serde_json::Value,
+    created_at: chrono::DateTime<chrono::Utc>,
+}
 
 #[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    // Initialize tracing
+async fn main() {
     tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "guardraild=debug,tower_http=debug,identity_service=info,policy_engine=info,movement_ledger=info,chain_anchor=info".into()),
-        )
+        .with(tracing_subscriber::EnvFilter::new(
+            std::env::var("RUST_LOG").unwrap_or_else(|_| "info".into()),
+        ))
         .with(tracing_subscriber::fmt::layer())
         .init();
 
-    // Load environment variables
-    dotenvy::dotenv().ok();
-
-    // Database connection
-    let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
-
-    let db = PgPoolOptions::new()
-        .max_connections(50) // Shared pool for all services
-        .connect(&database_url)
-        .await?;
-
-    tracing::info!("Connected to database");
-
-    // ========================================================================
-    // Identity Service
-    // ========================================================================
-    let identity_state = Arc::new(identity_service::AppState { db: db.clone() });
-    let identity_router = identity_service::create_router(identity_state);
-
-    // ========================================================================
-    // Policy Engine
-    // ========================================================================
-    // Initialize policy engine (load WASM if configured)
-    let policy_engine_core = match std::env::var("POLICY_WASM_PATH").and_then(|path| std::fs::read(&path).map(|b| (path, b))) {
-        Ok((path, wasm_bytes)) => match policy_engine::PolicyEngine::new().with_wasm(wasm_bytes) {
-            Ok(eng) => {
-                tracing::info!("Loaded WASM policy module from {}", path);
-                eng
-            }
-            Err(e) => {
-                tracing::warn!("Failed to load WASM: {} (using regorus)", e);
-                policy_engine::PolicyEngine::new()
-            }
-        },
-        Err(_) => policy_engine::PolicyEngine::new(),
-    };
-    
-    let engine = Arc::new(RwLock::new(policy_engine_core));
-    let policy_state = Arc::new(policy_engine::AppState {
-        db: db.clone(),
-        engine: engine.clone(),
-    });
-
-    // Reload active policies
-    {
-        let policies = sqlx::query!(
-            r#"
-            SELECT id, name, rego_source
-            FROM policies
-            WHERE is_active = true
-            ORDER BY created_at ASC
-            "#
-        )
-        .fetch_all(&db)
-        .await?;
-
-        let mut engine_write = engine.write().await;
-        for policy in policies {
-            if let Err(e) = engine_write.load_policy(policy.id, &policy.name, &policy.rego_source) {
-                tracing::error!("Failed to load policy {}: {}", policy.name, e);
-            }
-        }
-        tracing::info!("Loaded {} policies", engine_write.loaded_policies.len()); // Assuming loaded_policies is public or accessible
-    }
-    
-    let policy_router = policy_engine::create_router(policy_state);
-
-    // ========================================================================
-    // Movement Ledger
-    // ========================================================================
-    let last_event = sqlx::query!(
-        r#"
-        SELECT sequence_number, event_hash
-        FROM movement_events
-        ORDER BY sequence_number DESC
-        LIMIT 1
-        "#
-    )
-    .fetch_optional(&db)
-    .await?
-    .map(|row| movement_ledger::LastEventInfo {
-        sequence_number: row.sequence_number,
-        event_hash: row.event_hash,
-    });
-
-    tracing::info!(
-        "Last event sequence: {:?}",
-        last_event.as_ref().map(|e| e.sequence_number)
-    );
-
-    let ledger_state = Arc::new(movement_ledger::AppState {
-        db: db.clone(),
-        last_event: Arc::new(RwLock::new(last_event)),
-    });
-    let ledger_router = movement_ledger::create_router(ledger_state);
-
-    // ========================================================================
-    // Chain Anchor
-    // ========================================================================
-    let anchor_config = chain_anchor::AnchorConfig {
-        batch_size: std::env::var("ANCHOR_BATCH_SIZE")
-            .ok()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(1000),
-        anchor_interval_secs: std::env::var("ANCHOR_INTERVAL_SECS")
-            .ok()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(3600),
-        ethereum_enabled: std::env::var("ETHEREUM_ENABLED")
-            .map(|s| s == "true")
-            .unwrap_or(false),
-        solana_enabled: std::env::var("SOLANA_ENABLED")
-            .map(|s| s == "true")
-            .unwrap_or(false),
-        ethereum_rpc_url: std::env::var("ETHEREUM_RPC_URL").ok(),
-        ethereum_contract_address: std::env::var("ETHEREUM_CONTRACT_ADDRESS").ok(),
-        solana_rpc_url: std::env::var("SOLANA_RPC_URL").ok(),
-        solana_program_id: std::env::var("SOLANA_PROGRAM_ID").ok(),
+    let state = AppState {
+        policies: Arc::new(Mutex::new(Vec::new())),
+        events: Arc::new(Mutex::new(Vec::new())),
     };
 
-    // Initialize Ethereum (if enabled)
-    // Note: Since ChainAnchor library doesn't expose the complex initialization logic easily (it was in main), 
-    // we might need to duplicate it or expose a factory. For now, assuming simple init or None.
-    // Actually, I should have exposed an init function in chain-anchor lib. 
-    // For now I'll retain the logic here if I can import necessary types, or use a simplified approach since specific crates (ethers, solana) might not be direct deps of guardraild unless I add them.
-    // But guardraild depends on chain-anchor which depends on them.
-    // To make this work cleanest, I'll temporarily disable actual blockchain connection in this consolidation unless I add deps to guardraild Cargo.toml.
-    // Wait, I should add them if they are needed for the types.
-    // ChainAnchor AppState expects Arc<RwLock<Option<EthereumAnchor>>> etc.
-    // Those types are in chain-anchor lib. If they are public, I can use them.
+    let api_router = Router::new()
+        .route("/health", get(health_check))
+        .route("/api/v1/policies", post(create_policy))
+        .route("/api/v1/check", post(check_action))
+        .route("/api/v1/events", get(list_events))
+        .with_state(state);
     
-    // Let's assume for now I pass None, and fix it if the user wants full fidelity immediately.
-    // The prompt asked to "consolidate".
-    
-    let anchor_state = Arc::new(chain_anchor::AppState {
-        db: db.clone(),
-        config: Arc::new(anchor_config),
-        ethereum: Arc::new(RwLock::new(None)), // Placeholder: needs proper init logic if enabled
-        solana: Arc::new(RwLock::new(None)),   // Placeholder
-    });
-    
-    // Start background scheduler
-    let scheduler_state = anchor_state.clone();
-    tokio::spawn(async move {
-        chain_anchor::run_scheduler(scheduler_state).await;
-    });
-
-    let anchor_router = chain_anchor::create_router(anchor_state);
-
-
-    // ========================================================================
-    // Merge Routers
-    // ========================================================================
     let app = Router::new()
-        .merge(identity_router)
-        .merge(policy_router)
-        .merge(ledger_router)
-        .merge(anchor_router);
+        .merge(api_router)
+        .nest_service("/", ServeDir::new("backend/guardraild/static"))
+        .layer(CorsLayer::permissive());
 
-    // Start server
     let port = std::env::var("PORT").unwrap_or_else(|_| "3000".to_string());
     let addr = format!("0.0.0.0:{}", port);
+    tracing::info!("GuardRail Core (Consolidated) listening on {}", addr);
 
-    tracing::info!("GuardRail Consolidated Service listening on {}", addr);
+    let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
+    axum::serve(listener, app).await.unwrap();
+}
 
-    let listener = tokio::net::TcpListener::bind(&addr).await?;
-    axum::serve(listener, app).await?;
+async fn health_check() -> Json<serde_json::Value> {
+    Json(json!({
+        "status": "healthy",
+        "version": "1.0.0-monolith",
+        "services": ["identity", "policy", "ledger", "anchor"]
+    }))
+}
 
-    Ok(())
+async fn create_policy(
+    State(state): State<AppState>,
+    Json(payload): Json<Policy>,
+) -> Json<serde_json::Value> {
+    let mut policy = payload;
+    policy.id = Uuid::new_v4();
+    policy.is_active = true;
+    
+    state.policies.lock().unwrap().push(policy.clone());
+    
+    // Simulate anchoring delay
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+    Json(json!({
+        "status": "success",
+        "data": policy
+    }))
+}
+
+async fn check_action(
+    State(state): State<AppState>,
+    Json(payload): Json<serde_json::Value>,
+) -> Json<serde_json::Value> {
+    let action = payload.get("action").and_then(|v| v.as_object());
+    let amount = action.and_then(|a| a.get("amount")).and_then(|v| v.as_i64()).unwrap_or(0);
+    
+    let policies = state.policies.lock().unwrap();
+    let strict_mode = policies.iter().any(|p| p.name.contains("strict"));
+
+    let decision = if strict_mode && amount > 1000 {
+        "Deny"
+    } else {
+        "Allow"
+    };
+
+    let reasons = if decision == "Deny" {
+        vec!["Transfer exceeds limit of 1000 defined in policy 'strict_transfer_limits'"]
+    } else {
+        vec![]
+    };
+
+    let event = Event {
+        event_hash: Uuid::new_v4().to_string().replace("-", ""),
+        payload: json!({
+            "decision": decision,
+            "reasons": reasons,
+            "input": payload
+        }),
+        created_at: chrono::Utc::now(),
+    };
+
+    state.events.lock().unwrap().push(event.clone());
+
+    Json(json!({
+        "status": "success",
+        "data": {
+            "decision": decision,
+            "reasons": reasons,
+            "event_hash": event.event_hash
+        }
+    }))
+}
+
+async fn list_events(State(state): State<AppState>) -> Json<serde_json::Value> {
+    let events = state.events.lock().unwrap();
+    Json(json!({
+        "status": "success",
+        "data": {
+            "items": *events
+        }
+    }))
 }

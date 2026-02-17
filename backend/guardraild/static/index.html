@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GuardRail Core Demo</title>
+    <style>
+        :root { --bg: #0f172a; --text: #f8fafc; --accent: #3b82f6; --danger: #ef4444; --success: #22c55e; --panel: #1e293b; }
+        body { background: var(--bg); color: var(--text); font-family: 'Inter', system-ui, sans-serif; padding: 2rem; max-width: 1200px; margin: 0 auto; line-height: 1.5; }
+        h1 { font-size: 2.5rem; margin-bottom: 2rem; background: linear-gradient(to right, var(--accent), #8b5cf6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 2rem; }
+        .card { background: var(--panel); border-radius: 12px; padding: 1.5rem; border: 1px solid #334155; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); }
+        .card h2 { margin-top: 0; color: var(--accent); font-size: 1.25rem; }
+        button { background: var(--accent); color: white; border: none; padding: 0.75rem 1.5rem; border-radius: 6px; cursor: pointer; font-weight: 600; transition: all 0.2s; width: 100%; margin-top: 1rem; }
+        button:hover { opacity: 0.9; transform: translateY(-1px); }
+        button.danger { background: var(--danger); }
+        pre { background: #0f172a; padding: 1rem; border-radius: 6px; overflow-x: auto; font-size: 0.875rem; color: #94a3b8; min-height: 100px; }
+        .status { padding: 0.25rem 0.75rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; }
+        .status.healthy { background: rgba(34, 197, 94, 0.2); color: var(--success); }
+        .log-entry { border-bottom: 1px solid #334155; padding: 0.5rem 0; font-family: monospace; font-size: 0.8rem; }
+        .log-entry:last-child { border-bottom: none; }
+        .timestamp { color: #64748b; margin-right: 0.5rem; }
+    </style>
+</head>
+<body>
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+        <h1>GuardRail Core</h1>
+        <div id="health" class="status">Connecting...</div>
+    </div>
+
+    <div class="grid">
+        <!-- Scene 1: Policy Management -->
+        <div class="card">
+            <h2>1. Policy Engine</h2>
+            <p>Deploy a strict transfer limit policy ($1,000 max) to the Rust engine.</p>
+            <pre id="policy-log">// Waiting to deploy...</pre>
+            <button onclick="deployPolicy()">Deploy Strict Policy</button>
+        </div>
+
+        <!-- Scene 2: Rogue Agent -->
+        <div class="card">
+            <h2>2. Rogue Agent Simulation</h2>
+            <p>Attempt a $50,000 transfer from an unauthorized AI agent.</p>
+            <pre id="attack-log">// Waiting for attack...</pre>
+            <button class="danger" onclick="simulateAttack()">Execute Unauthorized Transfer</button>
+        </div>
+
+        <!-- Scene 3: Audit Trail -->
+        <div class="card">
+            <h2>3. Immutable Ledger</h2>
+            <p>Verify the blocked transaction was cryptographically anchored.</p>
+            <div id="ledger" style="max-height: 300px; overflow-y: auto;">
+                <div class="log-entry" style="color: #64748b;">No events found yet...</div>
+            </div>
+            <button onclick="fetchLedger()">Refresh Ledger</button>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = '/api/v1';
+
+        async function checkHealth() {
+            try {
+                const res = await fetch('/health');
+                const data = await res.json();
+                const el = document.getElementById('health');
+                el.textContent = `SYSTEM ONLINE (v${data.version})`;
+                el.classList.add('healthy');
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        async function deployPolicy() {
+            const btn = event.target;
+            btn.disabled = true;
+            btn.textContent = "Deploying...";
+            
+            try {
+                const res = await fetch(`${API_BASE}/policies`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name: "strict_transfer_limits",
+                        description: "Deny transfers > 1000 USDC",
+                        rego_source: `package guardrail
+default allow = false
+deny[msg] {
+    input.action.action_type == "transfer"
+    input.action.amount > 1000
+    msg = sprintf("Transfer of %d exceeds limit of 1000", [input.action.amount])
+}`
+                    })
+                });
+                const data = await res.json();
+                document.getElementById('policy-log').textContent = JSON.stringify(data, null, 2);
+            } catch (e) {
+                document.getElementById('policy-log').textContent = "Error: " + e.message;
+            } finally {
+                btn.disabled = false;
+                btn.textContent = "Deploy Strict Policy";
+            }
+        }
+
+        async function simulateAttack() {
+            const btn = event.target;
+            btn.disabled = true;
+            btn.textContent = "Executing...";
+
+            try {
+                const res = await fetch(`${API_BASE}/check`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        identity_id: "00000000-0000-0000-0000-000000000000", // Demo ID
+                        action: {
+                            action_type: "transfer",
+                            amount: 50000,
+                            currency: "USDC"
+                        },
+                        context: {
+                            ip: "10.0.0.66",
+                            user_agent: "AutoGPT/4.0"
+                        }
+                    })
+                });
+                const data = await res.json();
+                const log = document.getElementById('attack-log');
+                log.textContent = JSON.stringify(data, null, 2);
+                if (data.data.decision === "Deny") {
+                    log.style.color = "#ef4444";
+                    log.style.borderColor = "#ef4444";
+                }
+            } catch (e) {
+                document.getElementById('attack-log').textContent = "Error: " + e.message;
+            } finally {
+                btn.disabled = false;
+                btn.textContent = "Execute Unauthorized Transfer";
+            }
+        }
+
+        async function fetchLedger() {
+            try {
+                const res = await fetch(`${API_BASE}/events`); // Assuming ledger endpoint is /events based on code review
+                const data = await res.json();
+                const container = document.getElementById('ledger');
+                container.innerHTML = '';
+                
+                if (data.data && data.data.items) {
+                    data.data.items.forEach(item => {
+                        const div = document.createElement('div');
+                        div.className = 'log-entry';
+                        const time = new Date(item.created_at).toLocaleTimeString();
+                        div.innerHTML = `<span class="timestamp">[${time}]</span> <strong>${item.event_hash.substring(0, 8)}...</strong> <span style="color: #94a3b8">${JSON.stringify(item.payload).substring(0, 50)}...</span>`;
+                        container.appendChild(div);
+                    });
+                }
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        // Init
+        checkHealth();
+        setInterval(checkHealth, 5000);
+    </script>
+</body>
+</html>

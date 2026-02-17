@@ -4,11 +4,11 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-guardrail-shared = { path = "../shared" }
-identity-service = { path = "../identity-service" }
-policy-engine = { path = "../policy-engine" }
-movement-ledger = { path = "../movement-ledger" }
-chain-anchor = { path = "../chain-anchor" }
+# guardrail-shared = { path = "../shared" }
+# identity-service = { path = "../identity-service" }
+# policy-engine = { path = "../policy-engine" }
+# movement-ledger = { path = "../movement-ledger" }
+# chain-anchor = { path = "../chain-anchor" }
 
 tokio = { workspace = true }
 axum = { workspace = true }
@@ -19,3 +19,5 @@ dotenvy = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tower-http = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
