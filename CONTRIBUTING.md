@@ -46,4 +46,4 @@ Thanks for helping make GuardRail production-ready. Please follow these conventi
 ## Getting Help
 
 - If a check is flaky, note it in the PR and open a follow-up issue.
-- For schema or policy questions, start a discussion in `docs/TODO.md` before coding large changes.
+- For schema or policy questions, open a GitHub issue or start a discussion before coding large changes.

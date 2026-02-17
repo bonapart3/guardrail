@@ -1,9 +1,10 @@
 use axum::Router;
+use axum::http::{header, Method};
 use sqlx::postgres::PgPoolOptions;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 use tower_http::services::ServeDir;
-use tower_http::cors::CorsLayer;
+use tower_http::cors::{AllowOrigin, CorsLayer};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 #[tokio::main]
@@ -169,18 +170,33 @@ async fn main() -> anyhow::Result<()> {
     // ========================================================================
     // Merge All Routers
     // ========================================================================
+    // CORS: restrict to explicit origins (comma-separated CORS_ORIGINS env, default localhost)
+    let cors = {
+        let origins_str = std::env::var("CORS_ORIGINS")
+            .unwrap_or_else(|_| format!("http://localhost:{}", std::env::var("PORT").unwrap_or_else(|_| "3005".into())));
+        let origins: Vec<_> = origins_str
+            .split(',')
+            .filter_map(|s| s.trim().parse().ok())
+            .collect();
+        CorsLayer::new()
+            .allow_origin(AllowOrigin::list(origins))
+            .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE, Method::PATCH])
+            .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION, header::ACCEPT])
+    };
+
     let app = Router::new()
         .merge(health_router)
         .merge(identity_router)
         .merge(policy_router)
         .merge(ledger_router)
         .merge(anchor_router)
-        .layer(CorsLayer::permissive())
+        .layer(cors)
         .fallback_service(ServeDir::new("backend/guardraild/static"));
 
-    // Start server
+    // Start server — bind to BIND_ADDR (default 127.0.0.1 for security)
     let port = std::env::var("PORT").unwrap_or_else(|_| "3005".to_string());
-    let addr = format!("0.0.0.0:{}", port);
+    let bind_addr = std::env::var("BIND_ADDR").unwrap_or_else(|_| "127.0.0.1".to_string());
+    let addr = format!("{}:{}", bind_addr, port);
 
     tracing::info!("🛡️  GuardRail Orchestrator listening on {}", addr);
 

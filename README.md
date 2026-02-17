@@ -2,29 +2,29 @@
 
 **Risk and control layer for AI and automated trading systems that touch real money.**
 
-veridicus gives desk, pltforms, and Ai agents a KYC backed identit, policy approvals, and best of all completely tamper-[roof] audit trails for ALL crypto transactions.
+Veridicus gives desks, platforms, and AI agents a KYC-backed identity, policy-driven approvals, and tamper-proof audit trails for all crypto transactions.
 
-As AI agents start moving real assets, Veridicus makes sure no bot or script can move funds outside of policy or without the right hhuman say so / while still in the loop.
+As AI agents start moving real assets, Veridicus ensures no bot or script can move funds outside of policy — or without the right human sign-off.
 
-It will appease I tell ya!!!
+### Who This Is For
 
-- Exchange / trading-desk risk teams already automating flows
+- Exchange and trading-desk risk teams already automating flows
 - Crypto-native prop shops and market-makers running bots that move size
 - RWA, payments, and custody platforms with programmatic money movement
 
-What it do!
+### What It Prevents
 
-- Block a rogue AI agent from draining a treasury wallet
-- Require human approval when a bot > daily risk limits
-- Prove to auditors withdrawals ever skip KYC or policy review and are 100% safe.
+- A rogue AI agent draining a treasury wallet
+- A bot exceeding daily risk limits without human approval
+- Withdrawals skipping KYC or policy review — with cryptographic proof
 
-If i can just beat the huge wave coming.
+### Why This Is Different
 
 - AI/agent governance tied directly to financial actions (not a generic AI firewall)
 - Digital-asset controls and KYC-aware policies out of the box
 - Tamper-evident audit trails with on-chain anchoring to prove every decision
 
-The meat and tatoes
+### Core Architecture
 
 1. **Identity Layer** - Unified identity management for humans, AI agents, and organizations; optional BBS+ Verifiable Credentials for privacy-preserving KYC (selective disclosure)
 2. **Policy Engine** - In-process Rego evaluation (regorus) with optional in-process WASM (Wasmtime) for sandboxed policies; real-time decisions, no separate OPA binary
@@ -154,41 +154,41 @@ cargo build -p chain-anchor --features compressed-nfts
 cargo run -p chain-anchor -- verify-proof --event-hash <HASH> --merkle-root <ROOT> --proof '<JSON>'
 ```
 
-### Default Credentials
+### Development Credentials
 
-- **Email**: <admin@guardrail.dev>
-- **Password**: admin123
-
+> **⚠️ For local development only.** These must be changed before any non-local deployment.
+>
+> Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in your `.env` file.
+>
 ## Project Structure
 
 ```
 guardrail/
 ├── backend/
-│   ├── shared/              # Common types, errors, crypto (Merkle proofs)
-│   ├── api-gateway/         # Auth, routing, rate limiting
-│   ├── identity-service/    # Identity CRUD, keys, credentials, VC (vc-credentials)
-│   ├── policy-engine/       # Rego (regorus) + optional WASM (wasm-policies), lib + fuzz
-│   ├── movement-ledger/     # Event sourcing, hash chains
-│   ├── chain-anchor/        # Anchoring, verify-proof API + offline CLI (compressed-nfts)
-│   └── fuzz/                # Fuzz targets (policy_eval, etc.)
-├── frontend/
-│   ├── app/                 # Next.js 14 app router
-│   ├── components/          # React components
-│   └── lib/                 # API client, utilities
+│   ├── guardraild/           # Consolidated monolith binary
+│   ├── shared/               # Common types, errors, crypto (Merkle proofs)
+│   ├── identity-service/     # Identity CRUD, keys, credentials, VC (lib crate)
+│   ├── policy-engine/        # Rego (regorus) + optional WASM (lib crate)
+│   ├── movement-ledger/      # Event sourcing, hash chains (lib crate)
+│   ├── chain-anchor/         # Anchoring, verify-proof API + CLI (lib crate)
+│   └── fuzz/                 # Fuzz targets (policy_eval, solana_anchor, vc_verification)
 ├── contracts/
-│   ├── ethereum/            # Solidity contracts (Base L2)
-│   └── solana/              # Anchor programs
+│   ├── ethereum/             # Solidity contracts (Base L2)
+│   └── solana/               # Anchor programs
 ├── sdk/
-│   ├── typescript/          # TypeScript SDK
-│   └── python/              # Python SDK
+│   ├── typescript/           # TypeScript SDK
+│   └── python/               # Python SDK
+├── security/                 # Security scanners and validation scripts
 ├── infrastructure/
-│   └── docker-compose.yml   # Local dev environment
+│   └── docker-compose.yml    # Local dev environment
 ├── scripts/
-│   └── init.sql             # Database schema
+│   └── init.sql              # Database schema
 └── docs/
-    ├── PLAN.md              # Requirements & design
-    ├── ARCHITECTURE.md      # System architecture
-    └── TODO.md              # Task tracking
+    ├── ARCHITECTURE.md        # System architecture
+    ├── DEPLOYMENT.md          # Ops runbook
+    ├── SECURITY_OVERVIEW.md   # Security posture & testing
+    ├── POLICY_PACKS.md        # Ready-made Rego policies
+    └── REFERENCE_INTEGRATION.md  # SDK integration guide
 ```
 
 ## 🔌 API Reference
