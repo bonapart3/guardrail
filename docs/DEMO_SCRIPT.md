@@ -18,7 +18,7 @@
 **Action:** Administrator sets a rule: *No transfers over $1,000 without approval.*
 
 ```bash
-curl -X POST http://localhost:3000/api/v1/policies \
+curl -X POST http://localhost:3005/api/v1/policies \
   -H "Content-Type: application/json" \
   -d '{
     "name": "limit_transfers",
@@ -41,7 +41,7 @@ curl -X POST http://localhost:3000/api/v1/policies \
 **Action:** An automated script tries to move $50,000.
 
 ```bash
-curl -X POST http://localhost:3000/api/v1/check \
+curl -X POST http://localhost:3005/api/v1/check \
   -H "Content-Type: application/json" \
   -d '{
     "identity_id": "123e4567-e89b-12d3-a456-426614174000",
@@ -73,7 +73,7 @@ curl -X POST http://localhost:3000/api/v1/check \
 **Action:** Verify the event was recorded and anchored.
 
 ```bash
-curl http://localhost:3000/api/v1/events
+curl http://localhost:3005/api/v1/events
 ```
 
 **Output:**

@@ -56,7 +56,7 @@ async fn main() {
     
     let app = Router::new()
         .merge(api_router)
-        .nest_service("/", ServeDir::new("backend/guardraild/static"))
+        .fallback_service(ServeDir::new("backend/guardraild/static"))
         .layer(CorsLayer::permissive());
 
     let port = std::env::var("PORT").unwrap_or_else(|_| "3000".to_string());
