@@ -352,7 +352,7 @@ async fn anchor_to_solana(
 // Batch Creation and Anchoring
 // ============================================================================
 
-async fn create_and_anchor_batch(state: &AppState) -> Result<Option<AnchorResult>> {
+pub async fn create_and_anchor_batch(state: &AppState) -> Result<Option<AnchorResult>> {
     // Get unanchored events
     let events = sqlx::query!(
         r#"
@@ -997,23 +997,22 @@ async fn run_scheduler(state: Arc<AppState>) {
 // Router
 // ============================================================================
 
-fn create_router(state: Arc<AppState>) -> Router {
+pub fn create_router(state: Arc<AppState>) -> Router {
     Router::new()
-        // Health and stats
+        // Health check
         .route("/health", get(health))
-        .route("/health/ready", get(health))
         .route("/health/live", get(live))
-        .route("/api/v1/anchors/stats", get(get_stats))
-        // Batch management
-        .route("/api/v1/anchors", get(list_batches))
-        .route("/api/v1/anchors/:id", get(get_batch))
-        // Manual operations
-        .route("/api/v1/anchors/trigger", post(trigger_anchor))
-        .route("/api/v1/anchors/verify-proof", post(verify_proof))
+        // Stats
+        .route("/api/v1/anchor/stats", get(get_stats))
+        // Batches
+        .route("/api/v1/anchor/batches", get(list_batches))
+        .route("/api/v1/anchor/batches/:id", get(get_batch))
+        // Manual triggers/Verify
+        .route("/api/v1/anchor/trigger", post(trigger_anchor))
+        .route("/api/v1/anchor/verify", post(verify_proof))
         .route("/api/v1/anchors/:id/retry", post(retry_batch))
         .with_state(state)
         .layer(TraceLayer::new_for_http())
-
 }
 
 // ============================================================================
@@ -1075,79 +1074,6 @@ fn run_verify_proof_cli(args: &[String]) -> bool {
 // Main
 // ============================================================================
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    let args: Vec<String> = std::env::args().collect();
-    if args.get(1).map(|a| a.as_str()) == Some("verify-proof") {
-        std::process::exit(if run_verify_proof_cli(&args[2..]) { 0 } else { 1 });
-    }
-
-    // Initialize tracing
-    tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "chain_anchor=debug,tower_http=debug".into()),
-        )
-        .with(tracing_subscriber::fmt::layer())
-        .init();
-
-    // Load environment variables
-    dotenvy::dotenv().ok();
-
-    // Database connection
-    let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
-
-    let db = PgPoolOptions::new()
-        .max_connections(5)
-        .connect(&database_url)
-        .await?;
-
-    tracing::info!("Connected to database");
-
-    // Load config
-    let config = AnchorConfig {
-        batch_size: std::env::var("ANCHOR_BATCH_SIZE")
-            .ok()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(1000),
-        anchor_interval_secs: std::env::var("ANCHOR_INTERVAL_SECS")
-            .ok()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(3600),
-        ethereum_enabled: std::env::var("ETHEREUM_ENABLED")
-            .map(|s| s == "true")
-            .unwrap_or(false),
-        solana_enabled: std::env::var("SOLANA_ENABLED")
-            .map(|s| s == "true")
-            .unwrap_or(false),
-        ethereum_rpc_url: std::env::var("ETHEREUM_RPC_URL").ok(),
-        ethereum_contract_address: std::env::var("ETHEREUM_CONTRACT_ADDRESS").ok(),
-        solana_rpc_url: std::env::var("SOLANA_RPC_URL").ok(),
-        solana_program_id: std::env::var("SOLANA_PROGRAM_ID").ok(),
-    };
-
-    // Initialize Ethereum (if enabled)
-    let ethereum = if config.ethereum_enabled {
-        if let (Some(rpc_url), Some(contract_addr), Ok(private_key)) = (
-            &config.ethereum_rpc_url,
-            &config.ethereum_contract_address,
-            std::env::var("ETHEREUM_PRIVATE_KEY"),
-        ) {
-            let provider = Provider::<Http>::try_from(rpc_url.as_str())?;
-            let wallet: LocalWallet = private_key.parse()?;
-            let contract_address: Address = contract_addr.parse()?;
-
-            tracing::info!("Ethereum anchor enabled: {}", contract_addr);
-
-            Some(EthereumAnchor {
-                provider,
-                contract_address,
-                wallet,
-            })
-        } else {
-            tracing::warn!("Ethereum enabled but missing configuration");
-            None
-        }
     } else {
         None
     };

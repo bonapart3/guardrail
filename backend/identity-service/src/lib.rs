@@ -602,7 +602,7 @@ async fn get_policy_attributes_impl(
 // Router
 // ============================================================================
 
-fn create_router(state: Arc<AppState>) -> Router {
+pub fn create_router(state: Arc<AppState>) -> Router {
     Router::new()
         // Health check
         .route("/health", get(health))
@@ -622,51 +622,11 @@ fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/v1/identities/:id/credentials/policy-attributes", post(get_policy_attributes))
         .with_state(state)
         .layer(TraceLayer::new_for_http())
-
 }
 
 // ============================================================================
 // Main
 // ============================================================================
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    // Initialize tracing
-    tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "identity_service=debug,tower_http=debug".into()),
-        )
-        .with(tracing_subscriber::fmt::layer())
-        .init();
+// Main function removed for library conversion
 
-    // Load environment variables
-    dotenvy::dotenv().ok();
-
-    // Database connection
-    let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
-
-    let db = PgPoolOptions::new()
-        .max_connections(10)
-        .connect(&database_url)
-        .await?;
-
-    tracing::info!("Connected to database");
-
-    // Create app state
-    let state = Arc::new(AppState { db });
-
-    // Create router
-    let app = create_router(state);
-
-    // Start server
-    let port = std::env::var("PORT").unwrap_or_else(|_| "3001".to_string());
-    let addr = format!("0.0.0.0:{}", port);
-
-    tracing::info!("Identity Service listening on {}", addr);
-
-    let listener = tokio::net::TcpListener::bind(&addr).await?;
-    axum::serve(listener, app).await?;
-
-    Ok(())
-}

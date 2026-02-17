@@ -907,93 +907,26 @@ pub async fn record_identity_event(
 // Router
 // ============================================================================
 
-fn create_router(state: Arc<AppState>) -> Router {
+pub fn create_router(state: Arc<AppState>) -> Router {
     Router::new()
-        // Health and stats
+        // Health check
         .route("/health", get(health))
-        .route("/health/ready", get(health))
         .route("/health/live", get(live))
-        .route("/api/v1/ledger/stats", get(get_stats))
-        // Event CRUD
+        // Events
         .route("/api/v1/events", post(create_event))
         .route("/api/v1/events", get(list_events))
+        .route("/api/v1/events/export", post(export_events))
         .route("/api/v1/events/:id", get(get_event))
         .route("/api/v1/events/:id/proof", get(get_event_proof))
         // Verification
         .route("/api/v1/ledger/verify", get(verify_chain))
-        // Export
-        .route("/api/v1/ledger/export", post(export_events))
+        .route("/api/v1/ledger/stats", get(get_stats))
         .with_state(state)
         .layer(TraceLayer::new_for_http())
-
 }
 
 // ============================================================================
 // Main
 // ============================================================================
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    // Initialize tracing
-    tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "movement_ledger=debug,tower_http=debug".into()),
-        )
-        .with(tracing_subscriber::fmt::layer())
-        .init();
-
-    // Load environment variables
-    dotenvy::dotenv().ok();
-
-    // Database connection
-    let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
-
-    let db = PgPoolOptions::new()
-        .max_connections(10)
-        .connect(&database_url)
-        .await?;
-
-    tracing::info!("Connected to database");
-
-    // Get last event for hash chain continuity
-    let last_event = sqlx::query!(
-        r#"
-        SELECT sequence_number, event_hash
-        FROM movement_events
-        ORDER BY sequence_number DESC
-        LIMIT 1
-        "#
-    )
-    .fetch_optional(&db)
-    .await?
-    .map(|row| LastEventInfo {
-        sequence_number: row.sequence_number,
-        event_hash: row.event_hash,
-    });
-
-    tracing::info!(
-        "Last event sequence: {:?}",
-        last_event.as_ref().map(|e| e.sequence_number)
-    );
-
-    // Create app state
-    let state = Arc::new(AppState {
-        db,
-        last_event: Arc::new(RwLock::new(last_event)),
-    });
-
-    // Create router
-    let app = create_router(state);
-
-    // Start server
-    let port = std::env::var("PORT").unwrap_or_else(|_| "3003".to_string());
-    let addr = format!("0.0.0.0:{}", port);
-
-    tracing::info!("Movement Ledger listening on {}", addr);
-
-    let listener = tokio::net::TcpListener::bind(&addr).await?;
-    axum::serve(listener, app).await?;
-
-    Ok(())
-}
+// Main function removed for library conversion
