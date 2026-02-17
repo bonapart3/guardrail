@@ -1,0 +1,185 @@
+# ============================================================================
+# Dependencies
+# ============================================================================
+
+# Node.js / npm / yarn / pnpm
+node_modules/
+.pnp/
+.pnp.js
+.yarn/
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# Rust / Cargo
+target/
+Cargo.lock
+**/*.rs.bk
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+venv/
+.venv/
+ENV/
+env/
+.env.local
+.env.*.local
+
+# ============================================================================
+# Build Outputs
+# ============================================================================
+
+# General
+dist/
+out/
+build/
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Next.js
+.next/
+.vercel/
+
+# PyInstaller
+*.spec
+*.manifest
+
+# Solana/Anchor
+.anchor/
+contracts/solana/target/
+
+# ============================================================================
+# IDE / Editor
+# ============================================================================
+
+# Visual Studio
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.pdb
+
+# Visual Studio Code
+.vscode/
+*.code-workspace
+
+# JetBrains (IntelliJ, WebStorm, PyCharm, etc.)
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# Vim
+*.swp
+*.swo
+*~
+
+# ============================================================================
+# Environment & Secrets
+# ============================================================================
+
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+.secrets/
+
+# ============================================================================
+# Logs & Debug
+# ============================================================================
+
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+lerna-debug.log*
+
+# ============================================================================
+# Testing & Coverage
+# ============================================================================
+
+coverage/
+.nyc_output/
+*.lcov
+.coverage
+htmlcov/
+
+# ============================================================================
+# OS Generated
+# ============================================================================
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# Linux
+*~
+
+# ============================================================================
+# Project Specific
+# ============================================================================
+
+# SQLx offline cache (generate with cargo sqlx prepare)
+.sqlx/
+
+# Docker
+*.tar
+
+# Temporary files
+*.tmp
+*.temp
+*.bak
+
+# Copilot snapshots
+/.vs/CopilotSnapshots/
+
+# Frontend build artifacts
+frontend/.next/
+frontend/out/
+frontend/node_modules/
+
+# Backend build artifacts
+backend/target/
+
+# Contract build artifacts
+contracts/ethereum/artifacts/
+contracts/ethereum/cache/
+contracts/solana/target/
+
+# Tool builds
+tools/orchestrator/target/
+
