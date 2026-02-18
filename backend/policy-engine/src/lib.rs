@@ -11,7 +11,6 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use http;
 use chrono::{DateTime, Duration, Utc};
 use guardrail_shared::{
     Action, ActionContext, ApiResponse, Approval, ApprovalStatus, CheckActionRequest,

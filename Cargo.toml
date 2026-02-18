@@ -66,3 +66,7 @@ tokio-test = "0.4"
 # eWASM
 wasmtime = { version = "26.0" }
 wasmtime-wasi = { version = "26.0" }
+
+# Patch msvc_spectre_libs to a no-op stub (avoids requiring spectre-mitigated VS libs on Windows)
+[patch.crates-io]
+msvc_spectre_libs = { path = "tools/msvc_spectre_libs_stub" }

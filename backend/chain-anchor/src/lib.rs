@@ -1080,13 +1080,59 @@ fn run_verify_proof_cli(args: &[String]) -> bool {
     true
 }
 
+
 // ============================================================================
 // Main
 // ============================================================================
 
+pub async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt::init();
+
+    dotenvy::dotenv().ok();
+
+    // Database
+    let database_url = std::env::var("DATABASE_URL")
+        .unwrap_or_else(|_| "postgres://localhost/guardrail".to_string());
+    let db = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(5)
+        .connect(&database_url)
+        .await?;
+
+    // Configuration
+    let config = AnchorConfig::default();
+
+    // Initialize Ethereum (if enabled and compiled with ethereum feature)
+    #[cfg(feature = "ethereum")]
+    let ethereum = if config.ethereum_enabled {
+        if let (Some(rpc_url), Some(contract_addr_str), Ok(private_key)) = (
+            &config.ethereum_rpc_url,
+            &config.ethereum_contract_address,
+            std::env::var("ETHEREUM_PRIVATE_KEY"),
+        ) {
+            let provider = Provider::<Http>::try_from(rpc_url.as_str())
+                .map_err(|e| anyhow::anyhow!("Invalid Ethereum RPC URL: {}", e))?;
+            let contract_address: Address = contract_addr_str
+                .parse()
+                .map_err(|e| anyhow::anyhow!("Invalid contract address: {}", e))?;
+            let wallet: LocalWallet = private_key
+                .parse()
+                .map_err(|e| anyhow::anyhow!("Invalid Ethereum private key: {}", e))?;
+            tracing::info!("Ethereum anchor enabled: {:?}", contract_address);
+            Some(EthereumAnchor {
+                provider,
+                contract_address,
+                wallet,
+            })
+        } else {
+            tracing::warn!("Ethereum enabled but missing configuration");
+            None
+        }
     } else {
         None
     };
+    #[cfg(not(feature = "ethereum"))]
+    let ethereum: Option<EthereumAnchor> = None;
+
 
     // Initialize Solana (if enabled and compiled with solana feature)
     #[cfg(feature = "solana")]

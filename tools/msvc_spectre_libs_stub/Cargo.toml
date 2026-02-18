@@ -1,0 +1,8 @@
+[package]
+name = "msvc_spectre_libs"
+version = "0.1.3"
+edition = "2021"
+description = "No-op stub to bypass spectre-mitigated library requirement on Windows"
+
+[features]
+error = []

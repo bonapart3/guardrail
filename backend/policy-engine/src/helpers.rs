@@ -2,7 +2,6 @@
 //!
 //! Exposes types and helpers for policy evaluation and fuzzing.
 
-pub mod wasm_runtime;
 
 use guardrail_shared::{Decision, GuardRailError, Result};
 use serde_json::Value;

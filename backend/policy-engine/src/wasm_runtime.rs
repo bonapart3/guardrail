@@ -112,11 +112,11 @@ pub struct WasmPolicyEngine;
 
 #[cfg(not(feature = "wasm-policies"))]
 impl WasmPolicyEngine {
-    pub fn new(_wasm_bytes: &[u8]) -> Result<Self> {
-        Err(GuardRailError::PolicyEvaluation("wasm-policies feature not enabled".into()))
+    pub fn new(_wasm_bytes: &[u8]) -> guardrail_shared::Result<Self> {
+        Err(guardrail_shared::GuardRailError::PolicyEvaluation("wasm-policies feature not enabled".into()))
     }
-    pub fn evaluate(&self, _input: &serde_json::Value) -> Result<WasmEvalResult> {
-        Err(GuardRailError::PolicyEvaluation("wasm-policies feature not enabled".into()))
+    pub fn evaluate(&self, _input: &serde_json::Value) -> guardrail_shared::Result<WasmEvalResult> {
+        Err(guardrail_shared::GuardRailError::PolicyEvaluation("wasm-policies feature not enabled".into()))
     }
 }
 
