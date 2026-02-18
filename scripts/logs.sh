@@ -5,26 +5,11 @@
 SERVICE=${1:-all}
 
 case "$SERVICE" in
-    api|gateway)
-        docker compose logs -f api-gateway
-        ;;
-    identity)
-        docker compose logs -f identity-service
-        ;;
-    policy)
-        docker compose logs -f policy-engine
-        ;;
-    ledger|movement)
-        docker compose logs -f movement-ledger
-        ;;
-    anchor|chain)
-        docker compose logs -f chain-anchor
-        ;;
-    frontend|console)
-        docker compose logs -f frontend
+    api|guardrail)
+        docker compose logs -f guardrail
         ;;
     postgres|db)
-        docker compose logs -f postgres
+        docker compose logs -f db
         ;;
     redis)
         docker compose logs -f redis
@@ -36,12 +21,7 @@ case "$SERVICE" in
         echo "Usage: $0 [service]"
         echo ""
         echo "Services:"
-        echo "  api, gateway    - API Gateway"
-        echo "  identity        - Identity Service"
-        echo "  policy          - Policy Engine"
-        echo "  ledger          - Movement Ledger"
-        echo "  anchor          - Chain Anchor"
-        echo "  frontend        - Console Frontend"
+        echo "  api, guardrail  - GuardRail service"
         echo "  postgres, db    - PostgreSQL"
         echo "  redis           - Redis"
         echo "  all             - All services (default)"

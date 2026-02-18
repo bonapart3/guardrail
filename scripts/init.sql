@@ -326,26 +326,3 @@ CREATE TRIGGER update_policies_updated_at BEFORE UPDATE ON policies FOR EACH ROW
 CREATE TRIGGER update_users_updated_at BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 CREATE TRIGGER update_webhooks_updated_at BEFORE UPDATE ON webhooks FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
--- ============================================================================
--- Seed Data (Development)
--- ============================================================================
-
--- Default organization
-INSERT INTO organizations (id, name, slug, metadata)
-VALUES ('00000000-0000-0000-0000-000000000001', 'GuardRail Demo', 'demo', '{"tier": "free"}');
-
--- System identity for internal operations
-INSERT INTO identities (id, identity_type, display_name, metadata, organization_id)
-VALUES ('00000000-0000-0000-0000-000000000001', 'AGENT', 'System', '{"internal": true}', '00000000-0000-0000-0000-000000000001');
-
--- Demo admin user
-INSERT INTO users (id, email, password_hash, role, organization_id, identity_id)
-VALUES (
-    '00000000-0000-0000-0000-000000000002',
-    'admin@guardrail.dev',
-    -- Password: 'admin123' (argon2 hash)
-    '$argon2id$v=19$m=65536,t=3,p=4$c29tZXNhbHQ$RdescudvJCsgt3ub+b+dWRWJTmaaJObG',
-    'ADMIN',
-    '00000000-0000-0000-0000-000000000001',
-    NULL
-);

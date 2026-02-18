@@ -78,7 +78,7 @@ As AI agents start moving real assets, Veridicus ensures no bot or script can mo
 
 - Docker & Docker Compose
 - Rust 1.75+ (for local backend development)
-- Node.js 20+ (for local frontend development)
+- Node.js 20+ (optional, for tooling/scripts)
 
 ### One-Command Start
 
@@ -100,22 +100,19 @@ cd guardrail
 cp .env.example .env
 
 # Start infrastructure (Postgres, Redis)
-docker-compose up -d postgres redis
+docker compose up -d db redis
 
-# Run database migrations
-psql $DATABASE_URL < scripts/init.sql
+# Initialize schema + seed data (Windows)
+pwsh ./scripts/bootstrap-db.ps1
+# Or manually:
+# psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/init.sql
+# psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/seed.sql
 
-# Start backend (in separate terminals or use docker-compose)
-cd backend
-cargo run --bin api-gateway
-cargo run --bin identity-service
-cargo run --bin policy-engine
-cargo run --bin movement-ledger
-cargo run --bin chain-anchor
-
-# Start frontend
-cd ../frontend && npm install && npm run dev
+# Start GuardRail API
+cargo run -p guardraild
 ```
+
+For Azure Postgres bootstrap, see `docs/AZURE_POSTGRES.md`.
 
 ### Optional: Policy Engine with WASM
 

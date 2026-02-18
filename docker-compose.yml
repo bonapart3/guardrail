@@ -11,6 +11,9 @@ services:
     environment:
       - DATABASE_URL=postgres://postgres:password@db:5432/guardrail
       - REDIS_URL=redis://redis:6379
+      - PORT=3000
+      - BIND_ADDR=0.0.0.0
+      - CORS_ORIGINS=http://localhost:3000
       - ANCHOR_BATCH_SIZE=1000
       - ANCHOR_INTERVAL_SECS=60
       # Blockchain configuration (disabled by default)

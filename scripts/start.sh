@@ -41,7 +41,7 @@ check_prereqs() {
     fi
     
     if ! command -v node &> /dev/null; then
-        echo -e "${YELLOW}⚠ Node.js not found. Frontend will run in Docker only.${NC}"
+        echo -e "${YELLOW}⚠ Node.js not found. JavaScript tooling will be unavailable.${NC}"
     else
         echo -e "${GREEN}✓ Node.js $(node -v)${NC}"
     fi
@@ -64,11 +64,11 @@ setup_env() {
 # Start infrastructure
 start_infra() {
     echo -e "${BLUE}Starting infrastructure (PostgreSQL, Redis)...${NC}"
-    docker compose up -d postgres redis
+    docker compose up -d db redis
     
     # Wait for PostgreSQL to be ready
     echo -e "${BLUE}Waiting for PostgreSQL...${NC}"
-    until docker compose exec -T postgres pg_isready -U postgres > /dev/null 2>&1; do
+    until docker compose exec -T db pg_isready -U postgres > /dev/null 2>&1; do
         sleep 1
     done
     echo -e "${GREEN}✓ PostgreSQL ready${NC}"
@@ -85,50 +85,24 @@ start_infra() {
 # Initialize database
 init_db() {
     echo -e "${BLUE}Initializing database...${NC}"
-    docker compose exec -T postgres psql -U postgres -d guardrail -f /docker-entrypoint-initdb.d/init.sql > /dev/null 2>&1 || true
+    docker compose exec -T db psql -U postgres -d guardrail < scripts/init.sql > /dev/null 2>&1 || true
+    docker compose exec -T db psql -U postgres -d guardrail < scripts/seed.sql > /dev/null 2>&1 || true
     echo -e "${GREEN}✓ Database initialized${NC}"
     echo ""
 }
 
 # Start backend services
 start_backend() {
-    echo -e "${BLUE}Starting backend services...${NC}"
+    echo -e "${BLUE}Starting GuardRail service...${NC}"
     
     if [ "$1" == "--docker" ]; then
-        docker compose up -d identity-service policy-engine movement-ledger chain-anchor api-gateway
+        docker compose up -d guardrail
     else
-        # Build and run with cargo
-        cd backend
-        cargo build --release 2>&1 | tail -5
-        
-        # Start services in background
-        ./target/release/identity-service &
-        ./target/release/policy-engine &
-        ./target/release/movement-ledger &
-        ./target/release/chain-anchor &
-        ./target/release/api-gateway &
-        
-        cd ..
+        cargo build --release -p guardraild 2>&1 | tail -5
+        ./target/release/guardraild &
     fi
     
-    echo -e "${GREEN}✓ Backend services started${NC}"
-    echo ""
-}
-
-# Start frontend
-start_frontend() {
-    echo -e "${BLUE}Starting frontend...${NC}"
-    
-    if [ "$1" == "--docker" ]; then
-        docker compose up -d frontend
-    else
-        cd frontend
-        npm install > /dev/null 2>&1
-        npm run dev &
-        cd ..
-    fi
-    
-    echo -e "${GREEN}✓ Frontend started${NC}"
+    echo -e "${GREEN}✓ GuardRail started${NC}"
     echo ""
 }
 
@@ -139,15 +113,12 @@ ${GREEN}════════════════════════
 ${GREEN}                    GuardRail is running!${NC}
 ${GREEN}═══════════════════════════════════════════════════════════════${NC}
 
-${BLUE}Console:${NC}        http://localhost:3005
-${BLUE}API Gateway:${NC}    http://localhost:3000
-${BLUE}API Docs:${NC}       http://localhost:3000/docs
+${BLUE}API (Docker):${NC}    http://localhost:3000
+${BLUE}API (Local):${NC}     http://localhost:3005
+${BLUE}Health:${NC}          http://localhost:3005/api/v1/health
 
 ${BLUE}Backend Services:${NC}
-  • Identity:     http://localhost:3001/health
-  • Policy:       http://localhost:3002/health
-  • Ledger:       http://localhost:3003/health
-  • Anchor:       http://localhost:3004/health
+  • GuardRail:    single process (guardraild)
 
 ${BLUE}Infrastructure:${NC}
   • PostgreSQL:   localhost:5432
@@ -177,10 +148,8 @@ main() {
     
     if [ "$1" == "--docker" ]; then
         start_backend --docker
-        start_frontend --docker
     else
         start_backend
-        start_frontend
     fi
     
     show_status
