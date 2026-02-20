@@ -48,7 +48,7 @@ anchor-client = "0.29"
 
 # OPA/Policy
 regorus = "0.9"  # Rust OPA implementation
-wasmtime = { version = "26.0" }
+wasmtime = { version = "36.0" }
 wasmtime-wasi = { version = "26.0" }
 
 # Utilities
