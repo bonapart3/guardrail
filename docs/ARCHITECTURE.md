@@ -41,17 +41,16 @@ guardrail/
 ├── docs/                    # Documentation (source of truth)
 ├── backend/
 │   ├── api-gateway/         # Request routing, auth, rate limiting
-│   ├── identity-service/   # Identity, credentials, BBS+ VC (feature: vc-credentials)
-│   ├── policy-engine/      # Rego (regorus) + optional WASM (wasm-policies), lib + fuzz
-│   ├── movement-ledger/    # Event sourcing and audit trail
-│   ├── chain-anchor/       # Anchoring (Solana default, Base optional), verify-proof + CLI
-│   ├── fuzz/               # Fuzz targets (policy_eval, etc.)
-│   └── shared/             # Shared types, errors, crypto (Merkle proofs)
+│   ├── identity-service/    # Identity and credential management
+│   ├── policy-engine/       # OPA/Rego policy evaluation
+│   ├── movement-ledger/     # Event sourcing and audit trail
+│   ├── chain-anchor/        # Blockchain anchoring service
+│   └── shared/              # Shared types and utilities
 ├── frontend/                # Next.js admin console
 ├── contracts/
-│   ├── ethereum/            # Solidity anchor contract (Base L2)
+│   ├── ethereum/            # Solidity anchor contract
 │   └── solana/              # Anchor program
-├── sdk/
+├── sdks/
 │   ├── typescript/          # TypeScript SDK
 │   └── python/              # Python SDK
 ├── scripts/                 # Dev utilities
@@ -67,8 +66,7 @@ guardrail/
 | POST | `/api/v1/identities` | Create identity |
 | GET | `/api/v1/identities` | List identities |
 | GET | `/api/v1/identities/:id` | Get identity |
-| PATCH | `/api/v1/identities/:id` | Update identity |
-| POST | `/api/v1/identities/:id/credentials/policy-attributes` | Policy-ready attributes (optional VP for selective disclosure) |
+| PUT | `/api/v1/identities/:id` | Update identity |
 | POST | `/api/v1/policies` | Create policy |
 | GET | `/api/v1/policies` | List policies |
 | POST | `/api/v1/policies/:id/simulate` | Test policy |
@@ -77,12 +75,10 @@ guardrail/
 | GET | `/api/v1/events/:id/proof` | Get Merkle proof |
 | GET | `/api/v1/approvals` | List pending approvals |
 | POST | `/api/v1/approvals/:id/approve` | Approve action |
-| POST | `/api/v1/anchors/verify-proof` | Verify event inclusion in batch (Merkle proof) |
 
 ### Check Action (Primary SDK Interface)
 
 **Request:**
-
 ```json
 {
   "identity_id": "uuid",
@@ -98,7 +94,6 @@ guardrail/
 ```
 
 **Response:**
-
 ```json
 {
   "decision": "REQUIRE_APPROVAL",
@@ -111,33 +106,28 @@ guardrail/
 ## Data Flow
 
 ### Policy Check Flow
-
 1. Customer System → `POST /api/v1/check`
 2. API Gateway authenticates
-3. Identity Service retrieves identity + credentials (or policy-attributes with optional VP for minimal disclosure)
-4. Policy Engine evaluates Rego (regorus, or WASM when `POLICY_WASM_PATH` set)
+3. Identity Service retrieves identity + credentials
+4. Policy Engine evaluates Rego policies
 5. Movement Ledger records decision (hash-chained)
 6. If `REQUIRE_APPROVAL`: create pending approval, notify
 7. Return decision
 
-### Anchor Flow (Scheduled)
-
+### Anchor Flow (Hourly)
 1. Query uncommitted events
 2. Build Merkle tree from event hashes
-3. Submit root to Solana (default); optionally Ethereum L2 when `ETHEREUM_ENABLED=true`
-4. Store tx/signature, mark events anchored
-5. Auditors can verify inclusion via `POST /api/v1/anchors/verify-proof` or offline CLI: `chain-anchor verify-proof --event-hash ... --merkle-root ... --proof '...'`
+3. Submit root to Ethereum L2 + Solana
+4. Store tx hashes, mark events anchored
 
 ## Security Model
 
 ### Authentication
-
 - Console: JWT (Supabase Auth)
 - API: API Key + Secret (hashed with Argon2)
 - Internal: mTLS
 
 ### RBAC Roles
-
 - `super_admin`: Full access
 - `risk_officer`: Approvals, all events
 - `compliance`: Read-only audit, exports

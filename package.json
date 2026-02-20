@@ -1,5 +1,9 @@
 {
   "dependencies": {
+    "@neondatabase/toolkit": "^0.1.2",
     "psql": "^0.0.1"
+  },
+  "devDependencies": {
+    "supabase": "^2.76.11"
   }
 }

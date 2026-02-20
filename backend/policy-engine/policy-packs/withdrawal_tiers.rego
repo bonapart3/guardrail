@@ -30,7 +30,7 @@ deny contains msg if {
 # Block AI agents from changing to a brand-new beneficiary
 # (assumes caller tags metadata.target_address_is_new)
 deny contains "AI agents cannot change beneficiary addresses" if {
-    input.identity.identity_type == "AGENT"
+    is_agent
     input.action.action_type == "WITHDRAWAL"
     input.action.metadata.target_address_is_new == true
 }
@@ -89,3 +89,11 @@ tier_limits := {
 # Kill switch collections (replace or inject from external data)
 kill_switch_identities := input.context.kill_switch_identities if input.context.kill_switch_identities else []
 kill_switch_addresses := input.context.kill_switch_addresses if input.context.kill_switch_addresses else []
+
+is_agent if {
+    input.identity.type == "AGENT"
+}
+
+is_agent if {
+    input.identity.identity_type == "AGENT"
+}

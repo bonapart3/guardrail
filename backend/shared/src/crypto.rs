@@ -155,7 +155,11 @@ pub fn generate_merkle_proof(hashes: &[String], target_index: usize) -> Option<M
     }
 
     while current_hashes.len() > 1 {
-        let sibling_index = if index.is_multiple_of(2) { index + 1 } else { index - 1 };
+        let sibling_index = if index.is_multiple_of(2) {
+            index + 1
+        } else {
+            index - 1
+        };
         let position = if index.is_multiple_of(2) {
             ProofPosition::Right
         } else {

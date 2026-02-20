@@ -1,51 +1,41 @@
-# .github/dependabot.yml
 version: 2
-
 updates:
-  # ── Rust / Cargo (your Solana programs, crates like solana-sdk, borsh, etc.)
   - package-ecosystem: "cargo"
-    directory: "/"               # ← change if your Cargo.toml is in a subdir like "/program"
+    directory: "/"
     schedule:
-      interval: "weekly"         # weekly is sane starting point; switch to "daily" later
-    open-pull-requests-limit: 10 # prevent 50+ open PRs overwhelming you
-    groups:
-      solana-core:               # batch Solana org crates together → fewer, meatier PRs
-        patterns:
-          - "solana-*"
-          - "@solana/*"          # in case any are scoped
-      anchor-ecosystem:
-        patterns:
-          - "anchor-*"
-          - "@coral-xyz/*"       # modern Anchor org in 2026
-      low-risk-deps:             # patch/minor on everything else (serde, thiserror, etc.)
-        patterns: ["*"]
-        update-types: ["patch", "minor"]
-    # Optional: ignore known noisy / breaking ones early
-    # ignore:
-    #   - dependency-name: "some-crate"
-    #     versions: [">=1.0, <2.0"]
+      interval: "daily"
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "deps(rust)"
 
-  # ── Frontend / Browser extension / JS/TS layer (web3.js, react, wallet-adapters, etc.)
-  - package-ecosystem: "npm"     # works for yarn/pnpm too if lockfile present
-    directory: "/"               # ← adjust if frontend is in "/app", "/extension", "/ui", etc.
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps(node-root)"
+
+  - package-ecosystem: "npm"
+    directory: "/frontend"
+    schedule:
+      interval: "daily"
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "deps(frontend)"
+
+  - package-ecosystem: "npm"
+    directory: "/sdk/typescript"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps(sdk-ts)"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 10
-    groups:
-      solana-js-ecosystem:       # keep wallet + web3 stuff batched
-        patterns:
-          - "@solana/*"
-          - "@solana/wallet-adapter*"
-          - "@project-serum/*"     # if still using any Serum/legacy
-      low-risk-js:               # UI libs, dev tools – safe to batch patch/minor
-        patterns: ["*"]
-        update-types: ["patch", "minor"]
-        dependency-type: "development"  # optional: only devDeps if you want prod separate
-    # versioning strategy if you pin semver loosely
-    # versioning: "increase-if-necessary"  # or "lockfile-only" for tighter control
-
-# Optional future section: if you add GitHub Actions workflows
-#  - package-ecosystem: "github-actions"
-#    directory: "/"
-#    schedule:
-#      interval: "monthly"
+    commit-message:
+      prefix: "deps(actions)"

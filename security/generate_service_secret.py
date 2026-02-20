@@ -18,7 +18,8 @@ def main():
     print("Generating Service-to-Service Authentication Secrets...")
     print("=" * 60)
     
-    # Generate a shared secret for all internal services
+    # Generate a shared secret for all internal
+    #  services
     service_secret = generate_service_secret()
     
     print("\n# Add these to your .env file:")

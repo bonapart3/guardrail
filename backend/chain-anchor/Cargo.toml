@@ -5,9 +5,7 @@ edition.workspace = true
 
 [features]
 default = []
-compressed-nfts = []
-# solana feature removed: solana-sdk 1.18.0 has irreconcilable zeroize conflict with sqlx 0.8
-ethereum = ["dep:ethers"]
+compressed-nfts = ["dep:mpl-bubblegum", "dep:spl-account-compression"]
 
 [dependencies]
 guardrail-shared = { path = "../shared" }
@@ -24,8 +22,12 @@ tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 tower-http = { version = "0.6", features = ["cors", "trace"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+ethers = "2.0"
 dotenvy = "0.15"
 hex = "0.4"
+solana-client = "3.1"
+solana-commitment-config = "3.1"
+solana-sdk = "3.0"
 sha2 = { workspace = true }
-ethers = { version = "2.0", optional = true }
-
+mpl-bubblegum = { workspace = true, optional = true }
+spl-account-compression = { workspace = true, optional = true }

@@ -19,15 +19,16 @@ COMPONENT=${1:-all}
 
 run_backend_tests() {
     echo -e "${BLUE}Running backend tests...${NC}"
-    cd backend
+    export DATABASE_URL="${DATABASE_URL:-postgres://guardrail:guardrail_dev@localhost:5432/guardrail}"
+    export REDIS_URL="${REDIS_URL:-redis://localhost:6379}"
     
     # Check
     echo -e "${YELLOW}Checking...${NC}"
-    cargo check --all-targets
+    cargo check --workspace --all-targets
     
     # Clippy
     echo -e "${YELLOW}Running Clippy...${NC}"
-    cargo clippy --all-targets -- -D warnings
+    cargo clippy --workspace --all-targets -- -D warnings
     
     # Format
     echo -e "${YELLOW}Checking format...${NC}"
@@ -35,9 +36,7 @@ run_backend_tests() {
     
     # Tests
     echo -e "${YELLOW}Running tests...${NC}"
-    cargo test --all
-    
-    cd ..
+    cargo test --workspace
     echo -e "${GREEN}✓ Backend tests passed${NC}"
 }
 

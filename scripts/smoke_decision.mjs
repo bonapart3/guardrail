@@ -43,11 +43,11 @@ async function main() {
     },
   };
 
-  const res = await fetch(${baseUrl}/api/v1/check, {
+  const res = await fetch(`${baseUrl}/api/v1/check`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: Bearer ,
+      Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify(payload),
     signal: controller.signal,
@@ -57,7 +57,7 @@ async function main() {
 
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(HTTP : );
+    throw new Error(`HTTP ${res.status}: ${text}`);
   }
 
   const data = await res.json();

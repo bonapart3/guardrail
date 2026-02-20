@@ -8,10 +8,10 @@
 //! input/output region zeroed after eval to reduce memory scraping.
 
 /// Hard fuel cap; out-of-fuel → policy timeout → Deny (DoS resistance).
+#[cfg(feature = "wasm-policies")]
 const WASM_FUEL_CAP: u64 = 5_000_000;
 
-#[cfg(feature = "wasm-policies")]
-use guardrail_shared::{Decision, GuardRailError, Result};
+use guardrail_shared::{GuardRailError, Result};
 #[cfg(feature = "wasm-policies")]
 use wasmtime::{Engine, Linker, Module, Store};
 
@@ -40,7 +40,8 @@ impl WasmPolicyEngine {
         config.wasm_threads(false);
         config.wasm_simd(false);
         config.consume_fuel(true);
-        let engine = Engine::new(&config).map_err(|e| GuardRailError::PolicyEvaluation(e.to_string()))?;
+        let engine =
+            Engine::new(&config).map_err(|e| GuardRailError::PolicyEvaluation(e.to_string()))?;
         let module = Module::new(&engine, wasm_bytes)
             .map_err(|e| GuardRailError::PolicyEvaluation(format!("WASM compile: {}", e)))?;
         Ok(Self { engine, module })
@@ -50,30 +51,39 @@ impl WasmPolicyEngine {
     /// write input at offset 0, call eval, then map return code to decision.
     /// Zero host functions (Linker with no func_wraps); out-of-fuel → Deny.
     pub fn evaluate(&self, input: &serde_json::Value) -> Result<WasmEvalResult> {
-        let input_bytes = serde_json::to_vec(input).map_err(|e| GuardRailError::PolicyEvaluation(e.to_string()))?;
+        let input_bytes = serde_json::to_vec(input)
+            .map_err(|e| GuardRailError::PolicyEvaluation(e.to_string()))?;
         let mut store = Store::new(&self.engine, ());
-        store.set_fuel(WASM_FUEL_CAP).map_err(|e| GuardRailError::PolicyEvaluation(e.to_string()))?;
+        store
+            .set_fuel(WASM_FUEL_CAP)
+            .map_err(|e| GuardRailError::PolicyEvaluation(e.to_string()))?;
 
         let linker = Linker::new(&self.engine);
         let instance = linker
             .instantiate(&mut store, &self.module)
             .map_err(|e| GuardRailError::PolicyEvaluation(format!("instantiate: {}", e)))?;
-        let memory = instance
-            .get_memory(&mut store, "memory")
-            .ok_or_else(|| GuardRailError::PolicyEvaluation("WASM module has no 'memory' export".into()))?;
+        let memory = instance.get_memory(&mut store, "memory").ok_or_else(|| {
+            GuardRailError::PolicyEvaluation("WASM module has no 'memory' export".into())
+        })?;
 
         let base = 0usize;
         let len = input_bytes.len();
         if len > memory.data_size(&store) {
-            return Err(GuardRailError::PolicyEvaluation("Input exceeds WASM memory".into()));
+            return Err(GuardRailError::PolicyEvaluation(
+                "Input exceeds WASM memory".into(),
+            ));
         }
-        memory.write(&mut store, base, &input_bytes)
+        memory
+            .write(&mut store, base, &input_bytes)
             .map_err(|e| GuardRailError::PolicyEvaluation(e.to_string()))?;
 
-        let eval_fn = instance.get_typed_func::<(i32, i32), i32>(&mut store, "eval")
+        let eval_fn = instance
+            .get_typed_func::<(i32, i32), i32>(&mut store, "eval")
             .or_else(|_| instance.get_typed_func::<(i32, i32), i32>(&mut store, "opa_eval"));
         let code = match eval_fn
-            .map_err(|_| GuardRailError::PolicyEvaluation("WASM missing eval/opa_eval export".into()))?
+            .map_err(|_| {
+                GuardRailError::PolicyEvaluation("WASM missing eval/opa_eval export".into())
+            })?
             .call(&mut store, (base as i32, len as i32))
         {
             Ok(c) => c,
@@ -89,15 +99,16 @@ impl WasmPolicyEngine {
             }
         };
 
-        if let Ok(data) = memory.data_mut(&mut store) {
+        let data = memory.data_mut(&mut store);
+        if base + len <= data.len() {
             data[base..base + len].fill(0);
         }
 
         let decision = match code {
-            0 => Decision::Allow,
-            1 => Decision::Deny,
-            2 => Decision::RequireApproval,
-            _ => Decision::Deny,
+            0 => guardrail_shared::Decision::Allow,
+            1 => guardrail_shared::Decision::Deny,
+            2 => guardrail_shared::Decision::RequireApproval,
+            _ => guardrail_shared::Decision::Deny,
         };
         Ok(WasmEvalResult {
             decision,
@@ -112,11 +123,15 @@ pub struct WasmPolicyEngine;
 
 #[cfg(not(feature = "wasm-policies"))]
 impl WasmPolicyEngine {
-    pub fn new(_wasm_bytes: &[u8]) -> guardrail_shared::Result<Self> {
-        Err(guardrail_shared::GuardRailError::PolicyEvaluation("wasm-policies feature not enabled".into()))
+    pub fn new(_wasm_bytes: &[u8]) -> Result<Self> {
+        Err(GuardRailError::PolicyEvaluation(
+            "wasm-policies feature not enabled".into(),
+        ))
     }
-    pub fn evaluate(&self, _input: &serde_json::Value) -> guardrail_shared::Result<WasmEvalResult> {
-        Err(guardrail_shared::GuardRailError::PolicyEvaluation("wasm-policies feature not enabled".into()))
+    pub fn evaluate(&self, _input: &serde_json::Value) -> Result<WasmEvalResult> {
+        Err(GuardRailError::PolicyEvaluation(
+            "wasm-policies feature not enabled".into(),
+        ))
     }
 }
 

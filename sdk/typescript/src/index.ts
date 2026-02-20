@@ -50,6 +50,71 @@ export interface CheckActionRequest {
   };
 }
 
+export interface PolicyAttributes {
+  kyc_level?: number;
+  age_verified?: boolean;
+  roles: string[];
+  extra: Record<string, unknown>;
+}
+
+export interface TrustScoreState {
+  agent_id: string;
+  score: number;
+  weighted_sum: string;
+  total_weight: string;
+  updated_at: number;
+}
+
+export interface SubmitTrustScoreResponse {
+  agent_id: string;
+  score: number;
+  ethereum_tx_hash: string;
+  ethereum_block: number;
+}
+
+export interface SimulatedAgentSpec {
+  label: string;
+  identity: Record<string, unknown>;
+  behavior: 'FLASH_LOAN_ARBITRAGE' | 'RWA_CUSTODY_SWEEP' | 'MARKET_MAKING';
+  base_amount?: number;
+  asset?: string;
+  target_addresses?: string[];
+}
+
+export interface SimulateAgentsRequest {
+  agents: SimulatedAgentSpec[];
+  steps_per_agent?: number;
+  solana_rpc_url?: string;
+  freeze_deny_threshold?: number;
+}
+
+export interface SimulateAgentsResponse {
+  policy_id: string;
+  evaluated_at: string;
+  solana_slot?: number;
+  total_actions: number;
+  allow_count: number;
+  require_approval_count: number;
+  deny_count: number;
+  freeze_recommended: boolean;
+  agent_runs: Array<{
+    label: string;
+    behavior: 'FLASH_LOAN_ARBITRAGE' | 'RWA_CUSTODY_SWEEP' | 'MARKET_MAKING';
+    allow_count: number;
+    require_approval_count: number;
+    deny_count: number;
+    actions: Array<{
+      step: number;
+      action_type: string;
+      amount?: string;
+      target_address?: string;
+      decision: 'ALLOW' | 'DENY' | 'REQUIRE_APPROVAL';
+      reasons: string[];
+      required_approvers: string[];
+    }>;
+  }>;
+}
+
 export interface ApiResponse<T> {
   success: boolean;
   data?: T;
@@ -187,6 +252,20 @@ export class GuardRailClient {
     return this.request('POST', `/api/v1/identities/${identityId}/credentials`, data);
   }
 
+  /**
+   * Derive policy-ready attributes from raw credentials or a VC presentation.
+   */
+  async getPolicyAttributes(
+    identityId: string,
+    presentation?: Record<string, unknown>
+  ): Promise<PolicyAttributes> {
+    return this.request(
+      'POST',
+      `/api/v1/identities/${identityId}/credentials/policy-attributes`,
+      presentation ? { presentation } : {}
+    );
+  }
+
   // ============ Policy Methods ============
 
   /**
@@ -252,6 +331,89 @@ export class GuardRailClient {
     });
   }
 
+  /**
+   * VC-aware guard: injects proof-verified attributes into policy context.
+   */
+  async checkActionWithVcPresentation(
+    request: CheckActionRequest,
+    presentation: Record<string, unknown>
+  ): Promise<PolicyDecision> {
+    const attrs = await this.getPolicyAttributes(request.identity_id, presentation);
+    return this.checkAction({
+      ...request,
+      context: {
+        ...request.context,
+        metadata: {
+          ...(request.context?.metadata || {}),
+          vc_policy_attributes: attrs,
+        },
+      },
+    });
+  }
+
+  /**
+   * Run multi-agent simulation for a policy using modeled sub-agent behaviors.
+   */
+  async simulateAgents(
+    policyId: string,
+    request: SimulateAgentsRequest
+  ): Promise<SimulateAgentsResponse> {
+    return this.request('POST', `/api/v1/policies/${policyId}/simulate-agents`, request);
+  }
+
+  /**
+   * Trade guard helper for bots that must freeze on risk limits.
+   */
+  async checkTradeWithAutoFreeze(params: {
+    identityId: string;
+    tradeType: 'BUY' | 'SELL' | 'SWAP';
+    amount: string;
+    asset: string;
+    price?: string;
+    context?: Record<string, unknown>;
+    freezeOn?: Array<'DENY' | 'REQUIRE_APPROVAL'>;
+    onFreeze?: (decision: PolicyDecision) => void | Promise<void>;
+  }): Promise<PolicyDecision> {
+    const decision = await this.checkTrade(params);
+    const freezeOn = params.freezeOn || ['DENY', 'REQUIRE_APPROVAL'];
+
+    if (
+      decision.decision !== 'ALLOW' &&
+      freezeOn.includes(decision.decision as 'DENY' | 'REQUIRE_APPROVAL') &&
+      params.onFreeze
+    ) {
+      await params.onFreeze(decision);
+    }
+
+    return decision;
+  }
+
+  // ============ Trust Score Methods ============
+
+  /**
+   * Submit an agent trust score to the configured on-chain weighted trust registry.
+   */
+  async submitTrustScore(
+    agentId: string,
+    score: number
+  ): Promise<SubmitTrustScoreResponse> {
+    if (!Number.isInteger(score) || score < 0 || score > 100) {
+      throw new GuardRailError('INVALID_INPUT', 'score must be an integer between 0 and 100');
+    }
+
+    return this.request('POST', '/api/v1/trust-scores', {
+      agent_id: agentId,
+      score,
+    });
+  }
+
+  /**
+   * Fetch the current weighted trust score for an agent from chain.
+   */
+  async getTrustScore(agentId: string): Promise<TrustScoreState> {
+    return this.request('GET', `/api/v1/trust-scores/${agentId}`);
+  }
+
   // ============ Event Methods ============
 
   /**
@@ -290,10 +452,76 @@ export class GuardRailClient {
   }> {
     return this.request('GET', `/api/v1/events/${eventId}/proof`);
   }
+
+  /**
+   * Get cryptographic proof directly from a policy decision ID.
+   */
+  async getDecisionProof(decisionId: string): Promise<{
+    event: any;
+    proof?: {
+      merkle_root: string;
+      siblings: Array<{ hash: string; position: 'left' | 'right' }>;
+      ethereum_tx_hash?: string;
+      solana_tx_signature?: string;
+    };
+  }> {
+    return this.request('GET', `/api/v1/events/by-decision/${decisionId}/proof`);
+  }
 }
 
 // Default export
 export default GuardRailClient;
+
+export interface FrameworkGuardInput {
+  identityId: string;
+  actionType: string;
+  amount?: string;
+  asset?: string;
+  targetAddress?: string;
+  metadata?: Record<string, unknown>;
+  context?: Record<string, unknown>;
+}
+
+/**
+ * Lightweight adapter for LangChain tool/agent actions.
+ */
+export function createLangChainGuardrailMiddleware(client: GuardRailClient) {
+  return async (input: FrameworkGuardInput): Promise<PolicyDecision> => {
+    return client.checkAction({
+      identity_id: input.identityId,
+      action: {
+        action_type: input.actionType,
+        amount: input.amount,
+        asset: input.asset,
+        target_address: input.targetAddress,
+        metadata: input.metadata,
+      },
+      context: input.context as any,
+    });
+  };
+}
+
+/**
+ * Lightweight adapter for Hugging Face agent/tool calls.
+ */
+export function createHuggingFaceGuardrailAdapter(client: GuardRailClient) {
+  return async (input: FrameworkGuardInput): Promise<PolicyDecision> => {
+    return client.checkAction({
+      identity_id: input.identityId,
+      action: {
+        action_type: input.actionType,
+        amount: input.amount,
+        asset: input.asset,
+        target_address: input.targetAddress,
+        metadata: {
+          framework: 'huggingface',
+          ...(input.metadata || {}),
+        },
+      },
+      context: input.context as any,
+    });
+  };
+}
 
 // Usage example:
 /*

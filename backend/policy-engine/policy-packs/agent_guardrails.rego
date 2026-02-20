@@ -17,21 +17,21 @@ default require_approval := []
 
 # Agents cannot push funds without human sign-off above threshold
 require_approval contains "human_signer" if {
-    input.identity.identity_type == "AGENT"
+    is_agent
     input.action.action_type == "WITHDRAWAL"
     to_number(input.action.amount) > 5000
 }
 
 # Hard block if agent tries to override beneficiaries
 deny contains "Agents cannot change beneficiary addresses" if {
-    input.identity.identity_type == "AGENT"
+    is_agent
     input.action.action_type == "WITHDRAWAL"
     input.action.metadata.target_address_is_new == true
 }
 
 # Agent daily notional cap (fallback 100k)
 deny contains msg if {
-    input.identity.identity_type == "AGENT"
+    is_agent
     input.action.action_type == "TRADE"
     cap := agent_daily_cap
     to_number(input.action.amount) > cap
@@ -40,7 +40,7 @@ deny contains msg if {
 
 # Allowed strategies for agents only
 require_approval contains "trading_supervisor" if {
-    input.identity.identity_type == "AGENT"
+    is_agent
     input.action.action_type == "TRADE"
     not allowed_strategies[action_strategy]
 }
@@ -50,3 +50,11 @@ action_strategy := input.action.metadata.strategy if input.action.metadata.strat
 allowed_strategies := {"market_making": true, "arbitrage": true, "rebalance": true, "dca": true}
 
 agent_daily_cap := input.identity.metadata.daily_limit if input.identity.metadata.daily_limit else 100000
+
+is_agent if {
+    input.identity.type == "AGENT"
+}
+
+is_agent if {
+    input.identity.identity_type == "AGENT"
+}

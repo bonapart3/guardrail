@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: ./backend
+        working-directory: .
     steps:
       - uses: actions/checkout@v4
       
@@ -31,20 +31,20 @@ jobs:
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: "./backend -> target"
+          workspaces: ". -> target"
       
       - name: Check
-        run: cargo check --all-targets
+        run: cargo check --workspace --all-targets
       
       - name: Clippy
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
   backend-fmt:
     name: Backend - Format
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: ./backend
+        working-directory: .
     steps:
       - uses: actions/checkout@v4
       
@@ -84,7 +84,7 @@ jobs:
           --health-retries 5
     defaults:
       run:
-        working-directory: ./backend
+        working-directory: .
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/guardrail_test
       REDIS_URL: redis://localhost:6379
@@ -97,13 +97,13 @@ jobs:
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: "./backend -> target"
+          workspaces: ". -> target"
       
       - name: Setup Database
-        run: psql $DATABASE_URL -f ../scripts/init.sql
+        run: psql $DATABASE_URL -f scripts/init.sql
       
       - name: Run Tests
-        run: cargo test --all
+        run: cargo test --workspace
 
   backend-build:
     name: Backend - Build
@@ -111,7 +111,7 @@ jobs:
     needs: [backend-check, backend-fmt, backend-test]
     defaults:
       run:
-        working-directory: ./backend
+        working-directory: .
     steps:
       - uses: actions/checkout@v4
       
@@ -121,28 +121,28 @@ jobs:
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: "./backend -> target"
+          workspaces: ". -> target"
       
       - name: Build Release
-        run: cargo build --release
+        run: cargo build --release --workspace
       
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: backend-binaries
           path: |
-            backend/target/release/api-gateway
-            backend/target/release/identity-service
-            backend/target/release/policy-engine
-            backend/target/release/movement-ledger
-            backend/target/release/chain-anchor
+            target/release/api-gateway
+            target/release/identity-service
+            target/release/policy-engine
+            target/release/movement-ledger
+            target/release/chain-anchor
 
   backend-hardening-features:
     name: Backend - Hardening features (wasm + VC + compression)
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: ./backend
+        working-directory: .
     steps:
       - uses: actions/checkout@v4
       
@@ -152,7 +152,7 @@ jobs:
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: "./backend -> target"
+          workspaces: ". -> target"
       
       - name: Build policy-engine with wasm-policies
         run: cargo build -p policy-engine --features wasm-policies --no-default-features
