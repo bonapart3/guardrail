@@ -5,9 +5,11 @@
 //! sandboxed evaluation; otherwise uses regorus (in-process Rego) as fallback.
 
 use axum::{
+    body::Body,
     extract::{Path, Query, State},
-    http::{header, Method, StatusCode},
-    response::IntoResponse,
+    http::{header, Method, Request, StatusCode},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
 };
@@ -15,7 +17,8 @@ use chrono::{DateTime, Duration, Utc};
 use guardrail_shared::{
     Action, ActionContext, ActionType, ApiResponse, Approval, ApprovalStatus, CheckActionRequest,
     CreatePolicyRequest, CredentialType, Decision, EventType, GuardRailError, IdentityType,
-    PaginatedResponse, Policy, PolicyDecision, Result,
+    PaginatedResponse, Policy, PolicyDecision, Result, SERVICE_AUTH_HEADER,
+    SERVICE_SIGNATURE_HEADER, SERVICE_TIMESTAMP_HEADER,
 };
 use regorus::Engine;
 use serde::{Deserialize, Serialize};
@@ -40,6 +43,8 @@ pub struct AppState {
     pub engine: Arc<RwLock<PolicyEngine>>,
     pub http_client: reqwest::Client,
     pub movement_ledger_url: String,
+    pub service_auth_secret: String,
+    pub signature_max_skew_secs: i64,
 }
 
 /// Policy engine: optional in-process WASM (primary) + regorus fallback.
@@ -358,6 +363,135 @@ async fn live() -> impl IntoResponse {
         version: env!("CARGO_PKG_VERSION").to_string(),
         loaded_policies: 0,
     })
+}
+
+async fn internal_service_auth_middleware(
+    State(state): State<Arc<AppState>>,
+    request: Request<Body>,
+    next: Next,
+) -> Response {
+    let path = request.uri().path().to_string();
+    if path == "/health" || path == "/health/ready" || path == "/health/live" {
+        return next.run(request).await;
+    }
+
+    let headers = request.headers();
+    let service_auth = match headers
+        .get(SERVICE_AUTH_HEADER)
+        .and_then(|v| v.to_str().ok())
+    {
+        Some(v) => v,
+        None => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(ApiResponse::<()>::error(
+                    "UNAUTHORIZED",
+                    "Missing service auth header",
+                )),
+            )
+                .into_response();
+        }
+    };
+
+    if service_auth != state.service_auth_secret {
+        tracing::warn!("Rejected internal request with invalid service auth header");
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(ApiResponse::<()>::error(
+                "UNAUTHORIZED",
+                "Invalid service auth header",
+            )),
+        )
+            .into_response();
+    }
+
+    let timestamp = match headers
+        .get(SERVICE_TIMESTAMP_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<i64>().ok())
+    {
+        Some(ts) => ts,
+        None => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(ApiResponse::<()>::error(
+                    "UNAUTHORIZED",
+                    "Missing or invalid signature timestamp",
+                )),
+            )
+                .into_response();
+        }
+    };
+
+    let now = Utc::now().timestamp();
+    if (now - timestamp).abs() > state.signature_max_skew_secs {
+        tracing::warn!("Rejected internal request with stale signature timestamp");
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(ApiResponse::<()>::error(
+                "UNAUTHORIZED",
+                "Stale signature timestamp",
+            )),
+        )
+            .into_response();
+    }
+
+    let signature = match headers
+        .get(SERVICE_SIGNATURE_HEADER)
+        .and_then(|v| v.to_str().ok())
+    {
+        Some(sig) => sig.to_string(),
+        None => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(ApiResponse::<()>::error(
+                    "UNAUTHORIZED",
+                    "Missing request signature",
+                )),
+            )
+                .into_response();
+        }
+    };
+
+    let method = request.method().as_str().to_string();
+    let query = request.uri().query().map(|q| q.to_string());
+    let (parts, body) = request.into_parts();
+    let body_bytes = match axum::body::to_bytes(body, 10 * 1024 * 1024).await {
+        Ok(bytes) => bytes,
+        Err(_) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(ApiResponse::<()>::error(
+                    "INVALID_REQUEST",
+                    "Request body too large",
+                )),
+            )
+                .into_response();
+        }
+    };
+    let body_text = String::from_utf8_lossy(&body_bytes);
+    if !guardrail_shared::verify_service_request_signature(
+        &state.service_auth_secret,
+        &method,
+        &path,
+        query.as_deref(),
+        timestamp,
+        &body_text,
+        &signature,
+    ) {
+        tracing::warn!("Rejected internal request with invalid service signature");
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(ApiResponse::<()>::error(
+                "UNAUTHORIZED",
+                "Invalid request signature",
+            )),
+        )
+            .into_response();
+    }
+
+    let request = Request::from_parts(parts, Body::from(body_bytes));
+    next.run(request).await
 }
 
 async fn create_policy(
@@ -1356,20 +1490,36 @@ async fn record_policy_decision_event(
     decision_id: Uuid,
     payload: serde_json::Value,
 ) -> Result<()> {
+    let event_path = "/api/v1/events";
     let endpoint = format!(
-        "{}/api/v1/events",
-        state.movement_ledger_url.trim_end_matches('/')
+        "{}{}",
+        state.movement_ledger_url.trim_end_matches('/'),
+        event_path
+    );
+    let body = serde_json::to_string(&serde_json::json!({
+        "event_type": EventType::PolicyDecision,
+        "actor_id": actor_id,
+        "policy_decision_id": decision_id,
+        "payload": payload,
+    }))?;
+    let timestamp = Utc::now().timestamp();
+    let signature = guardrail_shared::sign_service_request(
+        &state.service_auth_secret,
+        Method::POST.as_str(),
+        event_path,
+        None,
+        timestamp,
+        &body,
     );
 
     let response = state
         .http_client
         .post(endpoint)
-        .json(&serde_json::json!({
-            "event_type": EventType::PolicyDecision,
-            "actor_id": actor_id,
-            "policy_decision_id": decision_id,
-            "payload": payload,
-        }))
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(SERVICE_AUTH_HEADER, state.service_auth_secret.as_str())
+        .header(SERVICE_TIMESTAMP_HEADER, timestamp.to_string())
+        .header(SERVICE_SIGNATURE_HEADER, signature)
+        .body(body)
         .send()
         .await
         .map_err(|e| {
@@ -1486,6 +1636,7 @@ async fn reload_policies(state: &AppState) -> Result<()> {
 // ============================================================================
 
 fn create_router(state: Arc<AppState>, cors_allowed_origins: Vec<header::HeaderValue>) -> Router {
+    let auth_state = state.clone();
     Router::new()
         // Health check
         .route("/health", get(health))
@@ -1509,6 +1660,10 @@ fn create_router(state: Arc<AppState>, cors_allowed_origins: Vec<header::HeaderV
         // Action checking
         .route("/api/v1/check", post(check_action))
         .with_state(state)
+        .layer(middleware::from_fn_with_state(
+            auth_state,
+            internal_service_auth_middleware,
+        ))
         .layer(
             CorsLayer::new()
                 .allow_origin(cors_allowed_origins)
@@ -1542,6 +1697,12 @@ async fn main() -> anyhow::Result<()> {
 
     // Load environment variables
     dotenvy::dotenv().ok();
+    let runtime_env = app_runtime_env();
+    let service_auth_secret = resolve_service_auth_secret(&runtime_env)?;
+    let signature_max_skew_secs = std::env::var("REQUEST_SIGNATURE_MAX_SKEW_SECS")
+        .ok()
+        .and_then(|v| v.parse::<i64>().ok())
+        .unwrap_or(300);
 
     // Database connection
     let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
@@ -1586,6 +1747,8 @@ async fn main() -> anyhow::Result<()> {
         engine,
         http_client,
         movement_ledger_url,
+        service_auth_secret,
+        signature_max_skew_secs,
     });
 
     // Load active policies
@@ -1623,4 +1786,40 @@ async fn main() -> anyhow::Result<()> {
     axum::serve(listener, app).await?;
 
     Ok(())
+}
+
+const DEV_SERVICE_AUTH_SECRET_FALLBACK: &str =
+    "dev_service_auth_secret_change_in_production_32bytes";
+
+fn app_runtime_env() -> String {
+    std::env::var("APP_ENV")
+        .or_else(|_| std::env::var("RUST_ENV"))
+        .or_else(|_| std::env::var("ENV"))
+        .unwrap_or_else(|_| "development".to_string())
+        .to_lowercase()
+}
+
+fn is_strict_secret_mode(runtime_env: &str) -> bool {
+    !matches!(runtime_env, "dev" | "development" | "local" | "test")
+}
+
+fn resolve_service_auth_secret(runtime_env: &str) -> anyhow::Result<String> {
+    match std::env::var("SERVICE_AUTH_SECRET") {
+        Ok(secret)
+            if !secret.trim().is_empty() && secret.trim() != DEV_SERVICE_AUTH_SECRET_FALLBACK =>
+        {
+            if is_strict_secret_mode(runtime_env) && secret.len() < 32 {
+                anyhow::bail!(
+                    "SERVICE_AUTH_SECRET must be at least 32 chars when APP_ENV='{}'",
+                    runtime_env
+                );
+            }
+            Ok(secret)
+        }
+        _ if is_strict_secret_mode(runtime_env) => anyhow::bail!(
+            "SERVICE_AUTH_SECRET must be set and non-default when APP_ENV='{}'",
+            runtime_env
+        ),
+        _ => Ok(DEV_SERVICE_AUTH_SECRET_FALLBACK.to_string()),
+    }
 }

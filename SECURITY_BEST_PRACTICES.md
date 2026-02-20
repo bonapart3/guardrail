@@ -27,20 +27,24 @@
 ### 🔄 Recommended Before Production
 
 #### Infrastructure
-- [ ] **Enable Docker user namespaces** - Run containers as non-root
+- [x] **Enable Docker user namespaces** - Run containers as non-root
+  - Status (2026-02-20): Implemented non-root runtime users (`10001:10001`) for custom backend containers in Dockerfiles + compose.  
+    Remaining host hardening: enable Docker daemon `userns-remap` in production nodes.
   ```yaml
   # Add to docker-compose.yml services
   user: "1000:1000"  # Non-root user
   ```
 
-- [ ] **Enable read-only root filesystem** where possible
+- [x] **Enable read-only root filesystem** where possible
+  - Status (2026-02-20): Implemented for backend services + API gateway with `/tmp` mounted as `tmpfs`.
   ```yaml
   read_only: true
   tmpfs:
     - /tmp
   ```
 
-- [ ] **Drop unnecessary capabilities**
+- [x] **Drop unnecessary capabilities**
+  - Status (2026-02-20): Implemented for backend services + API gateway (`cap_drop: [ALL]`, `no-new-privileges`).
   ```yaml
   cap_drop:
     - ALL
@@ -48,7 +52,8 @@
     - NET_BIND_SERVICE  # Only if needed
   ```
 
-- [ ] **Set resource limits**
+- [x] **Set resource limits**
+  - Status (2026-02-20): Implemented CPU/memory limits/reservations for backend services + API gateway via compose deploy resources.
   ```yaml
   deploy:
     resources:
@@ -58,59 +63,67 @@
   ```
 
 #### Application
-- [ ] **Implement service-to-service auth middleware**
+- [x] **Implement service-to-service auth middleware**
   - API Gateway adds `X-Service-Auth` header
   - Internal services validate header against `SERVICE_AUTH_SECRET`
+  - Status (2026-02-20): Implemented in gateway proxy signing/headers + internal service middleware validation.
 
-- [ ] **Add request signing** for critical operations
+- [x] **Add request signing** for critical operations
   - Sign withdrawal/transfer requests
   - Validate signatures on backend
+  - Status (2026-02-20): Implemented HMAC request signing (`X-Service-Signature` + `X-Service-Timestamp`) and backend verification on internal APIs.
 
-- [ ] **Implement audit logging**
+- [x] **Implement audit logging**
   - Log all authentication attempts
   - Log all policy decisions
   - Log all blockchain anchoring events
+  - Status (2026-02-20): Auth attempts logged in API gateway; policy decisions recorded in movement ledger; anchoring events logged/persisted.
 
 #### Secrets Management
 - [ ] **Migrate to cloud secret manager**
   - AWS Secrets Manager
   - Google Secret Manager
   - HashiCorp Vault
+  - Status (2026-02-20): **Partial** (documented plan exists; runtime integration still pending).
 
 - [ ] **Implement secret rotation**
   - Rotate JWT secrets every 90 days
   - Rotate database passwords every 30 days
   - Rotate API keys on compromise
+  - Status (2026-02-20): **Missing** (policy documented; automation/runbook still pending).
 
 #### Monitoring & Alerting
 - [ ] **Set up intrusion detection**
   - Falco for container runtime security
   - OSSEC for host-based IDS
+  - Status (2026-02-20): **Missing**.
 
 - [ ] **Configure security event logging**
   - Send logs to SIEM (Splunk/ELK)
   - Alert on suspicious patterns
+  - Status (2026-02-20): **Partial** (structured service logging exists; SIEM pipeline/alerts still pending).
 
 - [ ] **Implement health monitoring**
   - Prometheus + Grafana
   - Alert on service failures
+  - Status (2026-02-20): **Partial** (health endpoints/checks exist; metrics + alerting stack pending).
 
 ### 🚨 Critical Security Gaps (If Not Addressed)
 
-1. **Service-to-Service Authentication**
-   - **Risk:** Internal services trust all requests
-   - **Impact:** If API Gateway is bypassed, attacker has full access
-   - **Mitigation:** Implement shared secret validation (see `SERVICE_AUTH_SECRET`)
-
-2. **Database Encryption at Rest**
+1. **Database Encryption at Rest**
    - **Risk:** Database files stored unencrypted
    - **Impact:** If disk is compromised, data is readable
    - **Mitigation:** Enable PostgreSQL encryption or use encrypted volumes
 
-3. **TLS/HTTPS Not Enforced**
+2. **TLS/HTTPS Not Enforced**
    - **Risk:** Traffic between services is unencrypted
    - **Impact:** Man-in-the-middle attacks possible
    - **Mitigation:** Use mTLS or deploy behind HTTPS load balancer
+
+3. **Container Runtime Hardening Not Fully Enforced Across All Containers**
+   - **Risk:** Data plane/infrastructure containers still need tailored hardening profiles
+   - **Impact:** Remaining breakout blast radius in non-app containers
+   - **Mitigation:** Extend least-privilege hardening to Postgres/Redis/Frontend where compatible and mirror controls in production orchestration
 
 ### 📋 Compliance Considerations
 
@@ -132,6 +145,6 @@
 
 ---
 
-**Last Updated:** 2026-02-13
+**Last Updated:** 2026-02-20
 **Security Level:** Production-Ready (with caveats)
-**Recommended Action:** Implement service-to-service auth before public launch
+**Recommended Action:** Complete secrets manager/rotation and monitoring+SIEM rollout before public launch

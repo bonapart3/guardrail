@@ -33,17 +33,21 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y \
     ca-certificates \
     libssl3 \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system --gid 10001 guardrail \
+    && useradd --system --uid 10001 --gid 10001 guardrail
 
 # Copy built binaries
-COPY --from=builder /app/target/release/api-gateway /app/
-COPY --from=builder /app/target/release/identity-service /app/
-COPY --from=builder /app/target/release/policy-engine /app/
-COPY --from=builder /app/target/release/movement-ledger /app/
-COPY --from=builder /app/target/release/chain-anchor /app/
+COPY --from=builder --chown=10001:10001 /app/target/release/api-gateway /app/
+COPY --from=builder --chown=10001:10001 /app/target/release/identity-service /app/
+COPY --from=builder --chown=10001:10001 /app/target/release/policy-engine /app/
+COPY --from=builder --chown=10001:10001 /app/target/release/movement-ledger /app/
+COPY --from=builder --chown=10001:10001 /app/target/release/chain-anchor /app/
 
 # Copy policy files
-COPY policy-engine/policies /app/policies
+COPY --chown=10001:10001 policy-engine/policies /app/policies
+
+USER 10001:10001
 
 # Default to api-gateway
 CMD ["/app/api-gateway"]

@@ -45,6 +45,7 @@ pub struct AppState {
 #[derive(Clone, Debug)]
 pub struct GatewayConfig {
     pub jwt_secret: String,
+    pub service_auth_secret: String,
     pub jwt_expiry_hours: i64,
     pub identity_service_url: String,
     pub policy_engine_url: String,
@@ -315,8 +316,15 @@ async fn login(
 }
 
 async fn login_impl(state: &AppState, req: LoginRequest) -> Result<LoginResponse> {
+    tracing::info!(
+        event = "auth_attempt",
+        auth_method = "password",
+        outcome = "attempt",
+        email = %req.email
+    );
+
     // Find user by email
-    let user = sqlx::query!(
+    let user = match sqlx::query!(
         r#"
         SELECT id, email, password_hash, role, organization_id
         FROM users
@@ -326,7 +334,21 @@ async fn login_impl(state: &AppState, req: LoginRequest) -> Result<LoginResponse
     )
     .fetch_optional(&state.db)
     .await?
-    .ok_or_else(|| GuardRailError::Unauthorized("Invalid credentials".to_string()))?;
+    {
+        Some(user) => user,
+        None => {
+            tracing::warn!(
+                event = "auth_attempt",
+                auth_method = "password",
+                outcome = "failure",
+                reason = "invalid_email",
+                email = %req.email
+            );
+            return Err(GuardRailError::Unauthorized(
+                "Invalid credentials".to_string(),
+            ));
+        }
+    };
 
     // Verify password
     let password_hash = user
@@ -336,12 +358,25 @@ async fn login_impl(state: &AppState, req: LoginRequest) -> Result<LoginResponse
     let parsed_hash = argon2::PasswordHash::new(&password_hash)
         .map_err(|_| GuardRailError::Unauthorized("Invalid credentials".to_string()))?;
 
-    argon2::PasswordVerifier::verify_password(
+    if argon2::PasswordVerifier::verify_password(
         &argon2::Argon2::default(),
         req.password.as_bytes(),
         &parsed_hash,
     )
-    .map_err(|_| GuardRailError::Unauthorized("Invalid credentials".to_string()))?;
+    .is_err()
+    {
+        tracing::warn!(
+            event = "auth_attempt",
+            auth_method = "password",
+            outcome = "failure",
+            reason = "invalid_password",
+            email = %user.email,
+            user_id = %user.id
+        );
+        return Err(GuardRailError::Unauthorized(
+            "Invalid credentials".to_string(),
+        ));
+    }
 
     // Generate JWT
     let now = SystemTime::now()
@@ -376,6 +411,15 @@ async fn login_impl(state: &AppState, req: LoginRequest) -> Result<LoginResponse
     .await?;
 
     let expires_at = chrono::Utc::now() + chrono::Duration::hours(state.config.jwt_expiry_hours);
+
+    tracing::info!(
+        event = "auth_attempt",
+        auth_method = "password",
+        outcome = "success",
+        email = %user.email,
+        user_id = %user.id,
+        role = %user.role
+    );
 
     Ok(LoginResponse {
         token,
@@ -500,6 +544,12 @@ async fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<Authentic
         }
     }
 
+    tracing::warn!(
+        event = "auth_attempt",
+        auth_method = "header",
+        outcome = "failure",
+        reason = "missing_auth_header"
+    );
     Err(GuardRailError::Unauthorized(
         "No valid authentication provided".to_string(),
     ))
@@ -511,18 +561,38 @@ async fn authenticate_jwt(state: &AppState, token: &str) -> Result<Authenticated
         &DecodingKey::from_secret(state.config.jwt_secret.as_bytes()),
         &Validation::default(),
     )
-    .map_err(|e| GuardRailError::Unauthorized(format!("Invalid token: {}", e)))?;
+    .map_err(|e| {
+        tracing::warn!(
+            event = "auth_attempt",
+            auth_method = "jwt",
+            outcome = "failure",
+            reason = %e
+        );
+        GuardRailError::Unauthorized(format!("Invalid token: {}", e))
+    })?;
 
     let claims = token_data.claims;
 
-    Ok(AuthenticatedUser {
-        user_id: Uuid::parse_str(&claims.sub)
-            .map_err(|_| GuardRailError::Unauthorized("Invalid user ID in token".to_string()))?,
+    let user_id = Uuid::parse_str(&claims.sub)
+        .map_err(|_| GuardRailError::Unauthorized("Invalid user ID in token".to_string()))?;
+    let user = AuthenticatedUser {
+        user_id,
         email: claims.email,
         role: claims.role,
         org_id: claims.org_id.and_then(|s| Uuid::parse_str(&s).ok()),
         auth_method: AuthMethod::Jwt,
-    })
+    };
+
+    tracing::info!(
+        event = "auth_attempt",
+        auth_method = "jwt",
+        outcome = "success",
+        user_id = %user.user_id,
+        email = %user.email,
+        role = %user.role
+    );
+
+    Ok(user)
 }
 
 async fn authenticate_api_key(state: &AppState, api_key: &str) -> Result<AuthenticatedUser> {
@@ -539,11 +609,26 @@ async fn authenticate_api_key(state: &AppState, api_key: &str) -> Result<Authent
     )
     .fetch_optional(&state.db)
     .await?
-    .ok_or_else(|| GuardRailError::Unauthorized("Invalid API key".to_string()))?;
+    .ok_or_else(|| {
+        tracing::warn!(
+            event = "auth_attempt",
+            auth_method = "api_key",
+            outcome = "failure",
+            reason = "invalid_api_key"
+        );
+        GuardRailError::Unauthorized("Invalid API key".to_string())
+    })?;
 
     // Check expiry
     if let Some(expires_at) = key_record.expires_at {
         if expires_at < chrono::Utc::now() {
+            tracing::warn!(
+                event = "auth_attempt",
+                auth_method = "api_key",
+                outcome = "failure",
+                reason = "api_key_expired",
+                api_key_id = %key_record.id
+            );
             return Err(GuardRailError::Unauthorized("API key expired".to_string()));
         }
     }
@@ -556,13 +641,25 @@ async fn authenticate_api_key(state: &AppState, api_key: &str) -> Result<Authent
     .execute(&state.db)
     .await?;
 
-    Ok(AuthenticatedUser {
+    let user = AuthenticatedUser {
         user_id: key_record.user_id,
         email: key_record.email,
         role: key_record.role,
         org_id: key_record.organization_id,
         auth_method: AuthMethod::ApiKey,
-    })
+    };
+
+    tracing::info!(
+        event = "auth_attempt",
+        auth_method = "api_key",
+        outcome = "success",
+        api_key_id = %key_record.id,
+        user_id = %user.user_id,
+        email = %user.email,
+        role = %user.role
+    );
+
+    Ok(user)
 }
 
 /// Auth middleware that rejects unauthenticated requests
@@ -575,6 +672,13 @@ async fn auth_middleware(
     match authenticate(&state, &headers).await {
         Ok(_user) => next.run(request).await,
         Err(e) => {
+            tracing::warn!(
+                event = "auth_attempt",
+                auth_method = "middleware",
+                outcome = "failure",
+                reason = %e,
+                path = %request.uri().path()
+            );
             let body =
                 serde_json::to_string(&ApiResponse::<()>::error("UNAUTHORIZED", e.to_string()))
                     .unwrap_or_default();
@@ -610,11 +714,39 @@ async fn proxy_to_service(
 
     // Forward a subset of safe headers (drops host/content-length)
     for (name, value) in headers.iter() {
-        if name == header::HOST || name == header::CONTENT_LENGTH {
+        if name == header::HOST
+            || name == header::CONTENT_LENGTH
+            || name
+                .as_str()
+                .eq_ignore_ascii_case(crypto::SERVICE_AUTH_HEADER)
+            || name
+                .as_str()
+                .eq_ignore_ascii_case(crypto::SERVICE_TIMESTAMP_HEADER)
+            || name
+                .as_str()
+                .eq_ignore_ascii_case(crypto::SERVICE_SIGNATURE_HEADER)
+        {
             continue;
         }
         request = request.header(name, value);
     }
+
+    let timestamp = chrono::Utc::now().timestamp();
+    let signature = crypto::sign_service_request(
+        &state.config.service_auth_secret,
+        method.as_str(),
+        path,
+        query,
+        timestamp,
+        body.as_deref().unwrap_or(""),
+    );
+    request = request
+        .header(
+            crypto::SERVICE_AUTH_HEADER,
+            state.config.service_auth_secret.as_str(),
+        )
+        .header(crypto::SERVICE_TIMESTAMP_HEADER, timestamp.to_string())
+        .header(crypto::SERVICE_SIGNATURE_HEADER, signature);
 
     // Add body if present
     if let Some(body_content) = body {
@@ -920,6 +1052,8 @@ fn create_router(state: Arc<AppState>) -> Router {
 // ============================================================================
 
 const DEV_JWT_SECRET_FALLBACK: &str = "dev_secret_change_in_production";
+const DEV_SERVICE_AUTH_SECRET_FALLBACK: &str =
+    "dev_service_auth_secret_change_in_production_32bytes";
 
 fn app_runtime_env() -> String {
     std::env::var("APP_ENV")
@@ -952,6 +1086,27 @@ fn resolve_jwt_secret(runtime_env: &str) -> anyhow::Result<String> {
     }
 }
 
+fn resolve_service_auth_secret(runtime_env: &str) -> anyhow::Result<String> {
+    match std::env::var("SERVICE_AUTH_SECRET") {
+        Ok(secret)
+            if !secret.trim().is_empty() && secret.trim() != DEV_SERVICE_AUTH_SECRET_FALLBACK =>
+        {
+            if is_strict_secret_mode(runtime_env) && secret.len() < 32 {
+                anyhow::bail!(
+                    "SERVICE_AUTH_SECRET must be at least 32 chars when APP_ENV='{}'",
+                    runtime_env
+                );
+            }
+            Ok(secret)
+        }
+        _ if is_strict_secret_mode(runtime_env) => anyhow::bail!(
+            "SERVICE_AUTH_SECRET must be set and non-default when APP_ENV='{}'",
+            runtime_env
+        ),
+        _ => Ok(DEV_SERVICE_AUTH_SECRET_FALLBACK.to_string()),
+    }
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     // Initialize tracing
@@ -978,6 +1133,7 @@ async fn main() -> anyhow::Result<()> {
 
     let runtime_env = app_runtime_env();
     let jwt_secret = resolve_jwt_secret(&runtime_env)?;
+    let service_auth_secret = resolve_service_auth_secret(&runtime_env)?;
     if is_strict_secret_mode(&runtime_env) {
         tracing::info!(
             "API Gateway strict secret mode enabled (APP_ENV={})",
@@ -988,6 +1144,7 @@ async fn main() -> anyhow::Result<()> {
     // Load config
     let config = Arc::new(GatewayConfig {
         jwt_secret,
+        service_auth_secret,
         jwt_expiry_hours: std::env::var("JWT_EXPIRY_HOURS")
             .ok()
             .and_then(|s| s.parse().ok())

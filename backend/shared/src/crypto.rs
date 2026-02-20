@@ -2,17 +2,78 @@
 //!
 //! Includes hash chain implementation for tamper-evident event logging.
 
+use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+type HmacSha256 = Hmac<Sha256>;
+
 /// Genesis hash used as the first "previous hash" in the chain
 pub const GENESIS_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+pub const SERVICE_AUTH_HEADER: &str = "x-service-auth";
+pub const SERVICE_TIMESTAMP_HEADER: &str = "x-service-timestamp";
+pub const SERVICE_SIGNATURE_HEADER: &str = "x-service-signature";
 
 /// Compute SHA-256 hash of data and return as hex string
 pub fn sha256_hex(data: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(data);
     hex::encode(hasher.finalize())
+}
+
+fn service_signing_payload(
+    method: &str,
+    path: &str,
+    query: Option<&str>,
+    timestamp: i64,
+    body: &str,
+) -> String {
+    format!(
+        "{}\n{}\n{}\n{}\n{}",
+        method.to_uppercase(),
+        path,
+        query.unwrap_or(""),
+        timestamp,
+        body
+    )
+}
+
+/// Compute HMAC-SHA256 signature for internal service requests.
+pub fn sign_service_request(
+    secret: &str,
+    method: &str,
+    path: &str,
+    query: Option<&str>,
+    timestamp: i64,
+    body: &str,
+) -> String {
+    let payload = service_signing_payload(method, path, query, timestamp, body);
+    let mut mac =
+        HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC supports keys of any size");
+    mac.update(payload.as_bytes());
+    hex::encode(mac.finalize().into_bytes())
+}
+
+/// Verify HMAC-SHA256 signature for internal service requests.
+pub fn verify_service_request_signature(
+    secret: &str,
+    method: &str,
+    path: &str,
+    query: Option<&str>,
+    timestamp: i64,
+    body: &str,
+    signature_hex: &str,
+) -> bool {
+    let payload = service_signing_payload(method, path, query, timestamp, body);
+    let signature = match hex::decode(signature_hex) {
+        Ok(bytes) => bytes,
+        Err(_) => return false,
+    };
+
+    let mut mac =
+        HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC supports keys of any size");
+    mac.update(payload.as_bytes());
+    mac.verify_slice(&signature).is_ok()
 }
 
 /// Compute hash for an event in the chain
@@ -277,5 +338,29 @@ mod tests {
             assert_eq!(proof.event_hash, *hash);
             assert!(verify_merkle_proof(&proof));
         }
+    }
+
+    #[test]
+    fn test_service_request_signature_roundtrip() {
+        let secret = "test-secret";
+        let method = "POST";
+        let path = "/api/v1/check";
+        let query = Some("page=1");
+        let timestamp = 1_700_000_000;
+        let body = r#"{"foo":"bar"}"#;
+
+        let signature = sign_service_request(secret, method, path, query, timestamp, body);
+        assert!(verify_service_request_signature(
+            secret, method, path, query, timestamp, body, &signature
+        ));
+        assert!(!verify_service_request_signature(
+            secret,
+            method,
+            path,
+            query,
+            timestamp,
+            r#"{"foo":"baz"}"#,
+            &signature
+        ));
     }
 }
