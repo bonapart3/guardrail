@@ -52,7 +52,7 @@ wasmtime = { version = "41.0" }
 wasmtime-wasi = { version = "26.0" }
 
 # Utilities
-uuid = { version = "1.6", features = ["v4", "serde"] }
+uuid = { version = "1.21", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
 thiserror = "2.0"
 anyhow = "1.0"
