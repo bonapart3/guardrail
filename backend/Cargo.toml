@@ -51,7 +51,7 @@ did-method-key = { version = "0.2" }
 bbs = { version = "0.4" }
 
 # eWASM Policy Engine (members opt in via optional deps)
-wasmtime = { version = "26.0" }
+wasmtime = { version = "41.0" }
 wasmtime-wasi = { version = "26.0" }
 
 # Compressed NFTs on Solana (members opt in via optional deps)
