@@ -32,7 +32,7 @@ jobs:
       backend_tag: ${{ steps.meta-backend.outputs.tags }}
       frontend_tag: ${{ steps.meta-frontend.outputs.tags }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       
       - name: Log in to Container Registry
         uses: docker/login-action@v3
@@ -125,7 +125,7 @@ jobs:
     if: github.event.inputs.environment == 'staging' || github.event.inputs.environment == ''
     environment: staging
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       
       - name: Deploy to Vercel
         uses: amondnet/vercel-action@v25
@@ -142,7 +142,7 @@ jobs:
     if: github.event.inputs.environment == 'production'
     environment: production
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       
       - name: Deploy to Vercel
         uses: amondnet/vercel-action@v25
@@ -162,7 +162,7 @@ jobs:
     needs: [deploy-backend-staging]
     environment: staging
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       
       - name: Run Migrations
         run: |
@@ -176,7 +176,7 @@ jobs:
     needs: [deploy-backend-production]
     environment: production
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       
       - name: Run Migrations
         run: |
