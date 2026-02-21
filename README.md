@@ -76,3 +76,4 @@ Just decision enforcement + audit trail.
 ## Production Hardening
 
 Use `docs/PRODUCTION_HARDENING_CHECKLIST.md` as the canonical running checklist and session memory file.
+Use `SECURITY_BEST_PRACTICES.md` as a summary and `SECURITY_HARDENING.md` as historical context.

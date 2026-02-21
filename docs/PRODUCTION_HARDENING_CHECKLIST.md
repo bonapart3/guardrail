@@ -1,6 +1,6 @@
 # GuardRail Production Hardening Checklist
 
-Last Updated: 2026-02-20
+Last Updated: 2026-02-21
 Owner: GuardRail Core Team (AI + Human)
 Primary Goal: Production-grade policy control for AI agents handling real funds.
 
@@ -39,6 +39,10 @@ npm run build
 - [x] On-chain trust-score API and SDK integration (`backend/chain-anchor/src/main.rs`, `sdk/typescript/src/index.ts`, `sdk/python/guardrail_sdk/__init__.py`).
 - [x] CI/workspace paths fixed to run from actual repo root (`.github/workflows/ci.yml`, `.github/workflows/security.yml`).
 - [x] Compose/scripts aligned to `infrastructure/docker-compose.yml`.
+- [x] Service-to-service authentication middleware implemented across internal services.
+- [x] HMAC request signing (`X-Service-Signature` + timestamp) implemented for internal service calls.
+- [x] API gateway authentication attempt logging implemented (JWT/API key outcomes).
+- [x] Backend container hardening implemented (non-root runtime users, read-only root FS, dropped capabilities, no-new-privileges, CPU/memory limits).
 
 ## Phase 1: Immediate Foundations (1-2 weeks)
 
@@ -146,6 +150,24 @@ npm run build
   - Upgrade/replace vulnerable transitive stacks (Wasmtime and SSI/BBS dependency path).
   - Define emergency dependency patch SLA + ownership policy.
   - Add integration test coverage for end-to-end identity->policy->ledger->anchor flow.
+
+### Session 2026-02-21
+- Focus: Inter-service auth hardening and runtime container hardening.
+- Completed:
+  - Added shared service-to-service auth verification middleware in internal services.
+  - Added HMAC request signing and timestamp validation for internal service requests.
+  - Added API gateway auth attempt audit logging.
+  - Hardened backend service containers with non-root users and runtime restrictions.
+- Validation run:
+  - `cargo fmt --all -- --check` (pass).
+  - `docker compose -f infrastructure/docker-compose.yml config` (pass).
+- New risks found:
+  - Secret manager runtime integration and automated rotation remain open.
+  - SIEM/IDS/monitoring stack is still not fully implemented.
+- Next 1-3 tasks:
+  - Implement production secret manager wiring for runtime secrets retrieval.
+  - Add key/secret rotation runbook with operational ownership.
+  - Add monitoring + SIEM pipeline and high-risk alerts.
 
 ## Session Log Template
 Copy and append each work session:

@@ -61,6 +61,15 @@ All core components implemented. Ready for testing and deployment.
 - [x] Request routing to services
 - [x] Health check endpoint
 - [x] CORS handling
+- [x] Gateway rate limiting middleware
+- [x] Auth attempt audit logging
+
+### Security Hardening (Core) ✅
+
+- [x] Service-to-service auth middleware for internal APIs
+- [x] Internal request signing and verification (HMAC + timestamp)
+- [x] Backend container non-root runtime users
+- [x] Compose runtime hardening (`read_only`, `cap_drop`, `no-new-privileges`, resource limits)
 
 ### Phase 2: Blockchain Integration ✅
 
@@ -168,12 +177,14 @@ All core components implemented. Ready for testing and deployment.
 
 ### Near-term
 
-- [ ] Rate limiting middleware
+- [ ] Per-service dynamic rate limiting (gateway-level limiting already enforced)
 - [ ] Email notifications for approvals
 - [ ] Slack integration
 - [ ] Role management UI
 - [ ] User management UI
 - [ ] Webhook configuration UI
+- [ ] Cloud secret manager runtime integration + secret rotation automation
+- [ ] SIEM/IDS/health monitoring rollout
 
 ### Future
 
