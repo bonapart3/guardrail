@@ -4,6 +4,6 @@
     "psql": "^0.0.1"
   },
   "devDependencies": {
-    "supabase": "^2.76.11"
+    "supabase": "^2.76.12"
   }
 }
