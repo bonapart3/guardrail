@@ -66,6 +66,7 @@ npm run build
 - [ ] Expand smoke tests to include trust-score endpoints and VP flow.
 - [ ] Add chaos tests for DB/Redis outages and partial network failure.
 - [ ] Add coverage reporting (target >=90% in `backend/shared`, `backend/policy-engine`, `backend/chain-anchor`).
+- [x] Add per-policy Rego unit tests + lint/format checks with CI coverage threshold (see `scripts/security/run_rego_policy_checks.sh`).
 
 ### 4) Solana Program Hardening
 - [ ] Complete/validate account constraints in Anchor program (`contracts/solana/programs/guardrail/src/lib.rs`).
@@ -105,6 +106,7 @@ npm run build
 - [ ] Scope full backend + Solana + EVM contracts.
 - [ ] Complete fix round for all High/Critical findings.
 - [ ] Publish sanitized audit summary in `SECURITY_OVERVIEW.md`.
+- [ ] Complete focused phase-1 audit intake package (self-audit report + threat model + scope doc) for external firms.
 
 ### 10) Advanced Verification
 - [ ] Evaluate Kani/Prusti for selected critical Rust invariants.
@@ -168,6 +170,25 @@ npm run build
   - Implement production secret manager wiring for runtime secrets retrieval.
   - Add key/secret rotation runbook with operational ownership.
   - Add monitoring + SIEM pipeline and high-risk alerts.
+
+### Session 2026-02-21 (Audit Prep Addendum)
+- Focus: Low-cost self-audit hardening before paid external review.
+- Completed:
+  - Added policy-pack Rego unit tests for sanctions, withdrawal tiers, agent guardrails, trust-score, flash-loan, and custody flows.
+  - Added `scripts/security/run_rego_policy_checks.sh` and `scripts/security/run_self_audit.sh`.
+  - Extended `.github/workflows/security.yml` with OPA + Regal policy checks and cargo-geiger artifact generation.
+  - Added repository threat model draft (`guardrail-threat-model.md`).
+- Validation run:
+  - `cargo clippy --workspace --all-targets -- -D warnings` (fail in local environment due SQLx DB/offline cache issues + unused imports).
+  - `cargo audit` (blocked in sandbox by network + advisory DB lock/write restrictions).
+  - `cargo deny -L error check advisories bans sources` (blocked in sandbox by offline index resolution).
+- New risks found:
+  - SQLx compile-time query checks are not currently runnable in a clean offline/local environment.
+  - Solana `store_batch` authorization path needs explicit manual signer/constraint review before audit.
+- Next 1-3 tasks:
+  - Run self-audit script in a network-enabled CI/dev environment and capture signed evidence.
+  - Resolve SQLx offline-cache or CI DB provisioning so clippy/audit gates are reproducible.
+  - Complete targeted signer/CPI review for the Solana Anchor program.
 
 ## Session Log Template
 Copy and append each work session:

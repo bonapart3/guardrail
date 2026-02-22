@@ -6,7 +6,7 @@
 use axum::{
     body::Body,
     extract::{Path, Query, State},
-    http::{Request, StatusCode},
+    http::{HeaderMap, Request, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -20,7 +20,8 @@ use ethers::{
 };
 use guardrail_shared::{
     verify_merkle_proof, AnchorBatch, AnchorStatus, ApiResponse, GuardRailError, MerkleProof,
-    PaginatedResponse, ProofElement, Result, SERVICE_AUTH_HEADER, SERVICE_SIGNATURE_HEADER,
+    PaginatedResponse, ProofElement, Result, AUTHENTICATED_ORG_ID_HEADER,
+    AUTHENTICATED_USER_ID_HEADER, AUTHENTICATED_USER_ROLE_HEADER, SERVICE_SIGNATURE_HEADER,
     SERVICE_TIMESTAMP_HEADER,
 };
 use serde::{Deserialize, Serialize};
@@ -205,6 +206,22 @@ pub struct VerifyProofResponse {
     pub verified: bool,
     pub batch_id: Uuid,
     pub merkle_root: String,
+}
+
+fn header_value<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    headers
+        .get(name)
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+}
+
+fn service_actor_context_from_headers(headers: &HeaderMap) -> String {
+    guardrail_shared::canonicalize_service_actor_context(
+        header_value(headers, AUTHENTICATED_USER_ID_HEADER),
+        header_value(headers, AUTHENTICATED_USER_ROLE_HEADER),
+        header_value(headers, AUTHENTICATED_ORG_ID_HEADER),
+    )
 }
 
 // ============================================================================
@@ -470,36 +487,81 @@ async fn anchor_to_solana(
         }
     }
 
-    // Build instruction data (standard path)
-    // Format: [discriminator(8)] [merkle_root(32)] [batch_id(16)] [event_count(4)]
-    let mut data = Vec::with_capacity(60);
+    let state_pda = Pubkey::find_program_address(&[b"state"], &solana.program_id).0;
+    let batch_pda =
+        Pubkey::find_program_address(&[b"batch", batch_id.as_bytes()], &solana.program_id).0;
+    let authorized_anchor_pda = Pubkey::find_program_address(
+        &[b"authorized", solana.payer.pubkey().as_ref()],
+        &solana.program_id,
+    )
+    .0;
 
-    // Discriminator for "store_batch" (first 8 bytes of SHA256("global:store_batch"))
+    let state_account = solana.client.get_account(&state_pda).map_err(|e| {
+        GuardRailError::ChainAnchor(format!(
+            "Failed to fetch GuardRail state PDA {}: {}",
+            state_pda, e
+        ))
+    })?;
+
+    let (program_authority, last_nonce) = decode_guardrail_state_account(&state_account.data)?;
+    let nonce = last_nonce.checked_add(1).ok_or_else(|| {
+        GuardRailError::ChainAnchor("Nonce overflow in GuardRail state".to_string())
+    })?;
+
+    // Build instruction data (store_batch_v2)
+    // Format: [discriminator(8)] [batch_id(16)] [merkle_root(32)] [event_count(4)] [nonce(8)]
+    let mut data = Vec::with_capacity(68);
+
+    // Discriminator for "store_batch_v2" (first 8 bytes of SHA256("global:store_batch_v2"))
     let discriminator = {
         let mut hasher = Sha256::new();
-        hasher.update(b"global:store_batch");
+        hasher.update(b"global:store_batch_v2");
         let hash = hasher.finalize();
         hash[..8].to_vec()
     };
     data.extend_from_slice(&discriminator);
 
-    // Merkle root
-    let root_bytes = hex::decode(merkle_root)
-        .map_err(|e| GuardRailError::ChainAnchor(format!("Invalid merkle root: {}", e)))?;
-    data.extend_from_slice(&root_bytes);
-
-    // Batch ID
+    // batch_id
     data.extend_from_slice(batch_id.as_bytes());
 
-    // Event count
+    // merkle_root
+    let root_bytes = hex::decode(merkle_root)
+        .map_err(|e| GuardRailError::ChainAnchor(format!("Invalid merkle root: {}", e)))?;
+    if root_bytes.len() != 32 {
+        return Err(GuardRailError::ChainAnchor(format!(
+            "Invalid merkle root length: expected 32 bytes, got {}",
+            root_bytes.len()
+        )));
+    }
+    data.extend_from_slice(&root_bytes);
+
+    // event_count
     data.extend_from_slice(&event_count.to_le_bytes());
+    // nonce
+    data.extend_from_slice(&nonce.to_le_bytes());
+
+    let mut accounts = vec![
+        AccountMeta::new(state_pda, false),            // state (mut)
+        AccountMeta::new(batch_pda, false),            // batch PDA (mut, init_if_needed)
+        AccountMeta::new(solana.payer.pubkey(), true), // anchor signer/payer
+        AccountMeta::new_readonly(
+            "11111111111111111111111111111111"
+                .parse::<Pubkey>()
+                .map_err(|e| {
+                    GuardRailError::ChainAnchor(format!("Failed to parse system program id: {}", e))
+                })?,
+            false,
+        ), // system program
+    ];
+    if solana.payer.pubkey() != program_authority {
+        // Optional authorized anchor account is only required for delegated signers.
+        accounts.push(AccountMeta::new_readonly(authorized_anchor_pda, false));
+    }
 
     // Create instruction
     let instruction = Instruction {
         program_id: solana.program_id,
-        accounts: vec![
-            AccountMeta::new(solana.payer.pubkey(), true), // payer/signer
-        ],
+        accounts,
         data,
     };
 
@@ -532,6 +594,32 @@ async fn anchor_to_solana(
         .map_err(|e| GuardRailError::ChainAnchor(format!("Failed to get slot: {}", e)))?;
 
     Ok((signature.to_string(), slot as i64))
+}
+
+fn decode_guardrail_state_account(data: &[u8]) -> Result<(Pubkey, u64)> {
+    // Anchor account format: [8-byte discriminator][borsh-encoded fields...]
+    // ProgramState fields:
+    // authority: Pubkey (32)
+    // total_batches: u64 (8)
+    // total_events: u64 (8)
+    // last_nonce: u64 (8)
+    // paused: bool (1)
+    // bump: u8 (1)
+    const MIN_STATE_LEN: usize = 8 + 32 + 8 + 8 + 8 + 1 + 1;
+    if data.len() < MIN_STATE_LEN {
+        return Err(GuardRailError::ChainAnchor(format!(
+            "ProgramState account too small: {} bytes",
+            data.len()
+        )));
+    }
+    let body = &data[8..];
+    let authority = Pubkey::new_from_array(body[0..32].try_into().map_err(|_| {
+        GuardRailError::ChainAnchor("Invalid authority bytes in ProgramState".to_string())
+    })?);
+    let last_nonce = u64::from_le_bytes(body[48..56].try_into().map_err(|_| {
+        GuardRailError::ChainAnchor("Invalid nonce bytes in ProgramState".to_string())
+    })?);
+    Ok((authority, last_nonce))
 }
 
 // ============================================================================
@@ -765,34 +853,6 @@ async fn internal_service_auth_middleware(
     }
 
     let headers = request.headers();
-    let service_auth = match headers
-        .get(SERVICE_AUTH_HEADER)
-        .and_then(|v| v.to_str().ok())
-    {
-        Some(v) => v,
-        None => {
-            return (
-                StatusCode::UNAUTHORIZED,
-                Json(ApiResponse::<()>::error(
-                    "UNAUTHORIZED",
-                    "Missing service auth header",
-                )),
-            )
-                .into_response();
-        }
-    };
-
-    if service_auth != state.service_auth_secret {
-        tracing::warn!("Rejected internal request with invalid service auth header");
-        return (
-            StatusCode::UNAUTHORIZED,
-            Json(ApiResponse::<()>::error(
-                "UNAUTHORIZED",
-                "Invalid service auth header",
-            )),
-        )
-            .into_response();
-    }
 
     let timestamp = match headers
         .get(SERVICE_TIMESTAMP_HEADER)
@@ -859,13 +919,15 @@ async fn internal_service_auth_middleware(
         }
     };
     let body_text = String::from_utf8_lossy(&body_bytes);
-    if !guardrail_shared::verify_service_request_signature(
+    let actor_context = service_actor_context_from_headers(&parts.headers);
+    if !guardrail_shared::verify_service_request_signature_with_context(
         &state.service_auth_secret,
         &method,
         &path,
         query.as_deref(),
         timestamp,
         &body_text,
+        Some(&actor_context),
         &signature,
     ) {
         tracing::warn!("Rejected internal request with invalid service signature");
@@ -1580,18 +1642,27 @@ async fn main() -> anyhow::Result<()> {
         });
     }
 
-    // Initialize tracing
-    tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "chain_anchor=debug,tower_http=debug".into()),
-        )
-        .with(tracing_subscriber::fmt::layer())
-        .init();
-
     // Load environment variables
     dotenvy::dotenv().ok();
     let runtime_env = app_runtime_env();
+    if is_structured_logging_env(&runtime_env) {
+        tracing_subscriber::registry()
+            .with(
+                tracing_subscriber::EnvFilter::try_from_default_env()
+                    .unwrap_or_else(|_| "chain_anchor=debug,tower_http=debug".into()),
+            )
+            .with(tracing_subscriber::fmt::layer().json())
+            .init();
+    } else {
+        tracing_subscriber::registry()
+            .with(
+                tracing_subscriber::EnvFilter::try_from_default_env()
+                    .unwrap_or_else(|_| "chain_anchor=debug,tower_http=debug".into()),
+            )
+            .with(tracing_subscriber::fmt::layer())
+            .init();
+    }
+
     let service_auth_secret = resolve_service_auth_secret(&runtime_env)?;
     let signature_max_skew_secs = std::env::var("REQUEST_SIGNATURE_MAX_SKEW_SECS")
         .ok()
@@ -1605,6 +1676,7 @@ async fn main() -> anyhow::Result<()> {
         .max_connections(5)
         .connect(&database_url)
         .await?;
+    sqlx::migrate!("../../supabase/migrations").run(&db).await?;
 
     tracing::info!("Connected to database");
 
@@ -1733,7 +1805,10 @@ async fn main() -> anyhow::Result<()> {
 
     // Start server
     let port = std::env::var("PORT").unwrap_or_else(|_| "3004".to_string());
-    let addr = format!("0.0.0.0:{}", port);
+    let bind_host = std::env::var("BIND_HOST")
+        .or_else(|_| std::env::var("SERVICE_BIND_HOST"))
+        .unwrap_or_else(|_| "127.0.0.1".to_string());
+    let addr = format!("{}:{}", bind_host, port);
 
     tracing::info!("Chain Anchor listening on {}", addr);
 
@@ -1756,6 +1831,10 @@ fn app_runtime_env() -> String {
 
 fn is_strict_secret_mode(runtime_env: &str) -> bool {
     !matches!(runtime_env, "dev" | "development" | "local" | "test")
+}
+
+fn is_structured_logging_env(runtime_env: &str) -> bool {
+    matches!(runtime_env, "prod" | "production" | "staging")
 }
 
 fn resolve_service_auth_secret(runtime_env: &str) -> anyhow::Result<String> {

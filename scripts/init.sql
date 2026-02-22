@@ -196,6 +196,35 @@ CREATE INDEX idx_decisions_decision ON policy_decisions(decision);
 CREATE INDEX idx_decisions_created ON policy_decisions(created_at);
 CREATE INDEX idx_decisions_org ON policy_decisions(organization_id);
 
+-- Full policy provenance for each decision (handles multi-policy evaluation).
+CREATE TABLE policy_decision_evaluations (
+    decision_id UUID NOT NULL REFERENCES policy_decisions(id) ON DELETE CASCADE,
+    policy_id UUID NOT NULL REFERENCES policies(id),
+    policy_version VARCHAR(20) NOT NULL,
+    evaluation_order INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+
+    PRIMARY KEY (decision_id, policy_id, policy_version)
+);
+
+CREATE INDEX idx_decision_evals_policy ON policy_decision_evaluations(policy_id);
+CREATE INDEX idx_decision_evals_decision ON policy_decision_evaluations(decision_id);
+
+-- Idempotency keys for /api/v1/check (prevents duplicate decision side effects).
+CREATE TABLE check_action_idempotency (
+    idempotency_key VARCHAR(255) NOT NULL,
+    identity_id UUID NOT NULL REFERENCES identities(id) ON DELETE CASCADE,
+    request_hash VARCHAR(64) NOT NULL,
+    response_json JSONB NOT NULL,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    expires_at TIMESTAMPTZ NOT NULL,
+
+    PRIMARY KEY (idempotency_key, identity_id)
+);
+
+CREATE INDEX idx_check_action_idempotency_expires
+    ON check_action_idempotency(expires_at);
+
 -- ============================================================================
 -- Approvals
 -- ============================================================================
@@ -264,6 +293,25 @@ CREATE TABLE users (
 
 CREATE INDEX idx_users_email ON users(email);
 CREATE INDEX idx_users_org ON users(organization_id);
+
+-- ============================================================================
+-- Auth Refresh Tokens (session rotation)
+-- ============================================================================
+
+CREATE TABLE auth_refresh_tokens (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash VARCHAR(64) NOT NULL UNIQUE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    last_used_at TIMESTAMPTZ,
+    revoked_at TIMESTAMPTZ,
+    replaced_by_token_hash VARCHAR(64),
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX idx_auth_refresh_tokens_user ON auth_refresh_tokens(user_id);
+CREATE INDEX idx_auth_refresh_tokens_expires ON auth_refresh_tokens(expires_at);
+CREATE INDEX idx_auth_refresh_tokens_revoked ON auth_refresh_tokens(revoked_at);
 
 -- ============================================================================
 -- API Keys

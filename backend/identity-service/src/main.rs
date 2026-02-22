@@ -5,7 +5,7 @@
 use axum::{
     body::Body,
     extract::{Path, Query, State},
-    http::{Request, StatusCode},
+    http::{HeaderMap, Request, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{delete, get, patch, post},
@@ -14,7 +14,8 @@ use axum::{
 use chrono::{DateTime, Utc};
 use guardrail_shared::{
     ApiResponse, CreateIdentityRequest, Credential, CredentialType, GuardRailError, Identity,
-    IdentityKey, KeyType, PaginatedResponse, Result, SERVICE_AUTH_HEADER, SERVICE_SIGNATURE_HEADER,
+    IdentityKey, IdentityType, KeyType, PaginatedResponse, Result, AUTHENTICATED_ORG_ID_HEADER,
+    AUTHENTICATED_USER_ID_HEADER, AUTHENTICATED_USER_ROLE_HEADER, SERVICE_SIGNATURE_HEADER,
     SERVICE_TIMESTAMP_HEADER,
 };
 use serde::{Deserialize, Serialize};
@@ -79,6 +80,22 @@ pub struct HealthResponse {
     pub version: String,
 }
 
+fn header_value<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    headers
+        .get(name)
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+}
+
+fn service_actor_context_from_headers(headers: &HeaderMap) -> String {
+    guardrail_shared::canonicalize_service_actor_context(
+        header_value(headers, AUTHENTICATED_USER_ID_HEADER),
+        header_value(headers, AUTHENTICATED_USER_ROLE_HEADER),
+        header_value(headers, AUTHENTICATED_ORG_ID_HEADER),
+    )
+}
+
 // ============================================================================
 // Handlers
 // ============================================================================
@@ -110,34 +127,6 @@ async fn internal_service_auth_middleware(
     }
 
     let headers = request.headers();
-    let service_auth = match headers
-        .get(SERVICE_AUTH_HEADER)
-        .and_then(|v| v.to_str().ok())
-    {
-        Some(v) => v,
-        None => {
-            return (
-                StatusCode::UNAUTHORIZED,
-                Json(ApiResponse::<()>::error(
-                    "UNAUTHORIZED",
-                    "Missing service auth header",
-                )),
-            )
-                .into_response();
-        }
-    };
-
-    if service_auth != state.service_auth_secret {
-        tracing::warn!("Rejected internal request with invalid service auth header");
-        return (
-            StatusCode::UNAUTHORIZED,
-            Json(ApiResponse::<()>::error(
-                "UNAUTHORIZED",
-                "Invalid service auth header",
-            )),
-        )
-            .into_response();
-    }
 
     let timestamp = match headers
         .get(SERVICE_TIMESTAMP_HEADER)
@@ -204,13 +193,15 @@ async fn internal_service_auth_middleware(
         }
     };
     let body_text = String::from_utf8_lossy(&body_bytes);
-    if !guardrail_shared::verify_service_request_signature(
+    let actor_context = service_actor_context_from_headers(&parts.headers);
+    if !guardrail_shared::verify_service_request_signature_with_context(
         &state.service_auth_secret,
         &method,
         &path,
         query.as_deref(),
         timestamp,
         &body_text,
+        Some(&actor_context),
         &signature,
     ) {
         tracing::warn!("Rejected internal request with invalid service signature");
@@ -791,18 +782,27 @@ fn create_router(state: Arc<AppState>) -> Router {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    // Initialize tracing
-    tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "identity_service=debug,tower_http=debug".into()),
-        )
-        .with(tracing_subscriber::fmt::layer())
-        .init();
-
     // Load environment variables
     dotenvy::dotenv().ok();
     let runtime_env = app_runtime_env();
+    if is_structured_logging_env(&runtime_env) {
+        tracing_subscriber::registry()
+            .with(
+                tracing_subscriber::EnvFilter::try_from_default_env()
+                    .unwrap_or_else(|_| "identity_service=debug,tower_http=debug".into()),
+            )
+            .with(tracing_subscriber::fmt::layer().json())
+            .init();
+    } else {
+        tracing_subscriber::registry()
+            .with(
+                tracing_subscriber::EnvFilter::try_from_default_env()
+                    .unwrap_or_else(|_| "identity_service=debug,tower_http=debug".into()),
+            )
+            .with(tracing_subscriber::fmt::layer())
+            .init();
+    }
+
     let service_auth_secret = resolve_service_auth_secret(&runtime_env)?;
     let signature_max_skew_secs = std::env::var("REQUEST_SIGNATURE_MAX_SKEW_SECS")
         .ok()
@@ -816,6 +816,7 @@ async fn main() -> anyhow::Result<()> {
         .max_connections(10)
         .connect(&database_url)
         .await?;
+    sqlx::migrate!("../../supabase/migrations").run(&db).await?;
 
     tracing::info!("Connected to database");
 
@@ -831,7 +832,10 @@ async fn main() -> anyhow::Result<()> {
 
     // Start server
     let port = std::env::var("PORT").unwrap_or_else(|_| "3001".to_string());
-    let addr = format!("0.0.0.0:{}", port);
+    let bind_host = std::env::var("BIND_HOST")
+        .or_else(|_| std::env::var("SERVICE_BIND_HOST"))
+        .unwrap_or_else(|_| "127.0.0.1".to_string());
+    let addr = format!("{}:{}", bind_host, port);
 
     tracing::info!("Identity Service listening on {}", addr);
 
@@ -854,6 +858,10 @@ fn app_runtime_env() -> String {
 
 fn is_strict_secret_mode(runtime_env: &str) -> bool {
     !matches!(runtime_env, "dev" | "development" | "local" | "test")
+}
+
+fn is_structured_logging_env(runtime_env: &str) -> bool {
+    matches!(runtime_env, "prod" | "production" | "staging")
 }
 
 fn resolve_service_auth_secret(runtime_env: &str) -> anyhow::Result<String> {

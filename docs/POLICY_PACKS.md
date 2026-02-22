@@ -33,3 +33,13 @@ curl -X POST "$POLICY_ENGINE_URL/api/v1/policies/<policy_id>/activate"
 - To inject blocklists or kill-switch data dynamically, pass arrays on `context`: `kill_switch_identities`, `kill_switch_addresses`, `blocklisted_addresses`.
 - Combine packs by creating multiple policies; the engine merges results across policies (deny beats approval, approval beats allow).
 - For agent scenario testing, use `POST /api/v1/policies/:id/simulate-agents` with synthetic sub-agent behaviors and optional Solana RPC slot context.
+
+## Quality Gates
+- Unit tests live in `backend/policy-engine/policy-packs/tests/*_test.rego` and are paired one-to-one with each policy pack.
+- Run local lint + formatting + tests with coverage thresholds:
+
+```bash
+bash scripts/security/run_rego_policy_checks.sh
+```
+
+- CI enforces the same checks in `.github/workflows/security.yml` using OPA + Regal with `COVERAGE_THRESHOLD=90`.

@@ -13,6 +13,32 @@ pub const GENESIS_HASH: &str = "000000000000000000000000000000000000000000000000
 pub const SERVICE_AUTH_HEADER: &str = "x-service-auth";
 pub const SERVICE_TIMESTAMP_HEADER: &str = "x-service-timestamp";
 pub const SERVICE_SIGNATURE_HEADER: &str = "x-service-signature";
+pub const AUTHENTICATED_USER_ID_HEADER: &str = "x-authenticated-user-id";
+pub const AUTHENTICATED_USER_ROLE_HEADER: &str = "x-authenticated-user-role";
+pub const AUTHENTICATED_ORG_ID_HEADER: &str = "x-authenticated-org-id";
+
+/// Canonical string for authenticated-actor headers, included in service HMAC payloads.
+pub fn canonicalize_service_actor_context(
+    authenticated_user_id: Option<&str>,
+    authenticated_user_role: Option<&str>,
+    authenticated_org_id: Option<&str>,
+) -> String {
+    let authenticated_user_id = authenticated_user_id.unwrap_or("").trim();
+    let authenticated_user_role = authenticated_user_role.unwrap_or("").trim();
+    let authenticated_org_id = authenticated_org_id.unwrap_or("").trim();
+
+    if authenticated_user_id.is_empty()
+        && authenticated_user_role.is_empty()
+        && authenticated_org_id.is_empty()
+    {
+        return String::new();
+    }
+
+    format!(
+        "uid={}\nrole={}\norg={}",
+        authenticated_user_id, authenticated_user_role, authenticated_org_id
+    )
+}
 
 /// Compute SHA-256 hash of data and return as hex string
 pub fn sha256_hex(data: &[u8]) -> String {
@@ -27,14 +53,16 @@ fn service_signing_payload(
     query: Option<&str>,
     timestamp: i64,
     body: &str,
+    actor_context: Option<&str>,
 ) -> String {
     format!(
-        "{}\n{}\n{}\n{}\n{}",
+        "{}\n{}\n{}\n{}\n{}\n{}",
         method.to_uppercase(),
         path,
         query.unwrap_or(""),
         timestamp,
-        body
+        body,
+        actor_context.unwrap_or("")
     )
 }
 
@@ -47,7 +75,20 @@ pub fn sign_service_request(
     timestamp: i64,
     body: &str,
 ) -> String {
-    let payload = service_signing_payload(method, path, query, timestamp, body);
+    sign_service_request_with_context(secret, method, path, query, timestamp, body, None)
+}
+
+/// Compute HMAC-SHA256 signature for internal service requests with an authenticated context.
+pub fn sign_service_request_with_context(
+    secret: &str,
+    method: &str,
+    path: &str,
+    query: Option<&str>,
+    timestamp: i64,
+    body: &str,
+    actor_context: Option<&str>,
+) -> String {
+    let payload = service_signing_payload(method, path, query, timestamp, body, actor_context);
     let mut mac =
         HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC supports keys of any size");
     mac.update(payload.as_bytes());
@@ -64,7 +105,30 @@ pub fn verify_service_request_signature(
     body: &str,
     signature_hex: &str,
 ) -> bool {
-    let payload = service_signing_payload(method, path, query, timestamp, body);
+    verify_service_request_signature_with_context(
+        secret,
+        method,
+        path,
+        query,
+        timestamp,
+        body,
+        None,
+        signature_hex,
+    )
+}
+
+/// Verify HMAC-SHA256 signature for internal service requests with an authenticated context.
+pub fn verify_service_request_signature_with_context(
+    secret: &str,
+    method: &str,
+    path: &str,
+    query: Option<&str>,
+    timestamp: i64,
+    body: &str,
+    actor_context: Option<&str>,
+    signature_hex: &str,
+) -> bool {
+    let payload = service_signing_payload(method, path, query, timestamp, body, actor_context);
     let signature = match hex::decode(signature_hex) {
         Ok(bytes) => bytes,
         Err(_) => return false,
@@ -362,5 +426,59 @@ mod tests {
             r#"{"foo":"baz"}"#,
             &signature
         ));
+    }
+
+    #[test]
+    fn test_service_request_signature_actor_context_binding() {
+        let secret = "test-secret";
+        let method = "POST";
+        let path = "/api/v1/approvals/123/approve";
+        let query = None;
+        let timestamp = 1_700_000_000;
+        let body = r#"{"comment":"approved"}"#;
+        let signed_actor_context =
+            canonicalize_service_actor_context(Some("user-1"), Some("admin"), Some("org-1"));
+
+        let signature = sign_service_request_with_context(
+            secret,
+            method,
+            path,
+            query,
+            timestamp,
+            body,
+            Some(&signed_actor_context),
+        );
+
+        assert!(verify_service_request_signature_with_context(
+            secret,
+            method,
+            path,
+            query,
+            timestamp,
+            body,
+            Some(&signed_actor_context),
+            &signature
+        ));
+
+        let tampered_actor_context =
+            canonicalize_service_actor_context(Some("user-2"), Some("admin"), Some("org-1"));
+        assert!(!verify_service_request_signature_with_context(
+            secret,
+            method,
+            path,
+            query,
+            timestamp,
+            body,
+            Some(&tampered_actor_context),
+            &signature
+        ));
+    }
+
+    #[test]
+    fn test_service_actor_context_empty_when_headers_absent() {
+        assert_eq!(
+            canonicalize_service_actor_context(None, None, None),
+            String::new()
+        );
     }
 }

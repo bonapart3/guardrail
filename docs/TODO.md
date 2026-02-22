@@ -171,6 +171,35 @@ All core components implemented. Ready for testing and deployment.
 - [ ] SDK README and examples
 - [ ] Deployment guide
 
+### Security Audit Prep Sprint (0-$500 First Pass)
+
+- [x] Add Rego policy-pack unit tests for bypass scenarios (KYC tiers, sanctions, agent vs human, trust score, custody flows).
+- [x] Add OPA/Rego lint + coverage gate script (`scripts/security/run_rego_policy_checks.sh`).
+- [x] Add CI job for Rego lint/tests and static-analysis inventory (`cargo-geiger`) in `.github/workflows/security.yml`.
+- [x] Add repository-grounded threat model draft (`guardrail-threat-model.md`).
+- [x] Add executable self-audit script (`scripts/security/run_self_audit.sh`).
+- [ ] Run full self-audit in a network-enabled environment and archive results under `docs/`.
+- [x] Complete manual Solana signer/CPI/account-constraint review checklist for `contracts/solana/programs/guardrail/src/lib.rs`.
+- [ ] Run devnet shadow-mode comparison (human vs agent paths) and capture drift report.
+- [ ] Launch community pre-audit bounty ($200-$500 equivalent) with focused scope and triage SLA.
+- [ ] Send focused Phase 1 quote requests to Zellic, Sec3, and Halborn.
+
+### Production Route Execution (from `guardrail_production_route.docx`)
+
+- [x] C-01 Remove raw secret (`x-service-auth`) transmission from internal service requests.
+- [x] C-02 Derive `approved_by` from authenticated identity instead of caller-supplied payload.
+- [x] C-03 Replace gateway in-memory-only rate limiting with Redis-backed shared limiter (bounded fallback retained).
+- [x] C-04 Remove write-lock requirement from policy evaluation hot path (`/api/v1/check`).
+- [x] C-05 Remove hardcoded debug logging defaults in compose runtime.
+- [ ] H-01 Raise critical-path automated test coverage to target threshold.
+- [x] H-02 Add frontend container runtime hardening (`read_only`, drop caps, no-new-privileges, non-root).
+- [x] H-03 Evaluate and tighten `0.0.0.0` bind posture for internal services.
+- [x] H-04 Stop recording only newest active policy in `/check` decision records.
+- [x] H-05 Migrate from init-only DB setup to migration-tracked schema workflow.
+- [x] M-01 Extend Redis integration beyond gateway to other intended service flows.
+- [x] M-02 Implement refresh-token/session rotation flow for API auth.
+- [x] M-03 Add idempotency-key support for `/api/v1/check`.
+
 ---
 
 ## Backlog 📋

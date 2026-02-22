@@ -82,6 +82,73 @@ jobs:
           name: fuzz-artifacts
           path: backend/fuzz/fuzz/artifacts/
 
+  rego-policy:
+    name: Rego Policy Tests + Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install OPA
+        uses: open-policy-agent/setup-opa@v2
+        with:
+          version: latest
+
+      - name: Install Regal
+        uses: StyraInc/setup-regal@v1
+        with:
+          version: latest
+
+      - name: Run Rego lint + tests (>=90% coverage per pack)
+        run: bash scripts/security/run_rego_policy_checks.sh
+
+  sqlx-prepare-check:
+    name: SQLx Prepare Check
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: guardrail
+          POSTGRES_PASSWORD: guardrail_dev
+          POSTGRES_DB: guardrail
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U guardrail -d guardrail"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://guardrail:guardrail_dev@localhost:5432/guardrail
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Install sqlx-cli
+        run: cargo install sqlx-cli --no-default-features --features rustls,postgres --locked
+
+      - name: Wait for Postgres
+        run: until pg_isready -h localhost -p 5432 -U guardrail -d guardrail; do sleep 1; done
+        env:
+          PGPASSWORD: guardrail_dev
+
+      - name: Initialize schema
+        run: psql "$DATABASE_URL" -f scripts/init.sql
+        env:
+          PGPASSWORD: guardrail_dev
+
+      - name: SQLx prepare check (root workspace)
+        run: cargo sqlx prepare --check --workspace -- --all-targets
+
+      - name: SQLx prepare check (backend workspace)
+        working-directory: backend
+        run: cargo sqlx prepare --check --workspace -- --all-targets
+
   clippy:
     name: Clippy (Linting)
     runs-on: ubuntu-latest
@@ -98,10 +165,18 @@ jobs:
         with:
           path: ~/.cargo/registry
           key: ${{ runner.os }}-cargo-registry-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Verify SQLx offline cache layout
+        run: |
+          test -d .sqlx
+          test -d backend/.sqlx
+          diff -qr .sqlx backend/.sqlx
       
       - name: Run Clippy
         working-directory: .
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+        env:
+          SQLX_OFFLINE: "true"
 
   supply-chain:
     name: Supply Chain (Audit + Deny + SBOM)
@@ -125,14 +200,21 @@ jobs:
 
       - name: Install cargo-cyclonedx
         run: cargo install cargo-cyclonedx --locked
+
+      - name: Install cargo-geiger
+        run: cargo install cargo-geiger --locked
       
       - name: Run security audit
         working-directory: .
         run: cargo audit
 
-      - name: Run cargo-deny (bans + sources)
+      - name: Run cargo-deny (advisories + bans + sources)
         working-directory: .
-        run: cargo deny -L error check bans sources
+        run: cargo deny -L error check advisories bans sources
+
+      - name: Run cargo-geiger (unsafe inventory)
+        working-directory: .
+        run: cargo geiger --workspace --all-features > cargo-geiger.txt
 
       - name: Generate CycloneDX SBOM
         working-directory: .
@@ -144,6 +226,12 @@ jobs:
           name: sbom-cyclonedx
           path: |
             backend/**/sbom.cdx.json
+
+      - name: Upload cargo-geiger artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: cargo-geiger
+          path: cargo-geiger.txt
 
   bloat-check:
     name: Binary Size Check

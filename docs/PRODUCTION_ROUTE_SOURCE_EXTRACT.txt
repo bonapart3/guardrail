@@ -1,0 +1,311 @@
+GuardRail
+Production Route
+Code-specific path from MVP to mainnet-ready  ·  February 2026
+Executive Summary
+GuardRail has completed a well-structured MVP — five Rust/Axum microservices, a Next.js admin console, Ethereum + Solana smart contracts, two SDKs, and Docker-based infrastructure. The architecture is sound and the core cryptographic primitives (hash-chain, Merkle anchoring, HMAC service signing) are correctly implemented. However, several code-level issues must be resolved before the system is safe to route real funds through.
+This document catalogues every blocking issue found in the source code — with precise file and line references — and lays out a sequenced three-phase production route. Items are categorised as CRITICAL (must fix before production), HIGH (must fix before external audit), or MEDIUM (fix before GA launch).
+Current State at a Glance
+Item
+Status
+Notes
+5 Rust/Axum microservices
+✓ Done
+Compiling, services wired
+Hash-chain ledger
+✓ Done
+Correct HMAC implementation
+Merkle anchoring (ETH + SOL)
+✓ Done
+Smart contracts deployed to testnets
+HMAC inter-service signing
+✓ Done
+But raw secret still transmitted — see C-01
+TypeScript + Python SDKs
+✓ Done
+No integration tests yet
+Next.js admin console
+✓ Done
+Frontend container not hardened
+Docker container hardening
+Partial
+Backend only; frontend missing
+Rate limiter (Redis-backed)
+✗ Missing
+In-memory only; leaks; not distributed
+Testing (unit + integration)
+✗ Missing
+Zero test coverage on critical path
+Approval authoriser from JWT
+✗ Missing
+Caller self-reports who approved
+JSON structured logging (prod)
+✗ Missing
+RUST_LOG=debug hardcoded in Compose
+Database migration tooling
+✗ Missing
+init.sql only; no SQLx migrations
+Redis actually wired in Rust
+✗ Missing
+Declared in Compose; unused in code
+External security audit
+Not started
+Required before mainnet
+Phase 1  Critical Bug Fixes  —  Weeks 1–2
+Blocking issues that create security vulnerabilities or incorrect behaviour in the running system. Nothing ships until all of these are resolved.
+C-01 — Raw secret transmitted as header value
+[C-01] Raw SERVICE_AUTH_SECRET sent over the wireCRITICAL
+Location
+backend/api-gateway/src/main.rs → proxy_to_service() ~line 435
+Problem
+The proxy function sets request.header(crypto::SERVICE_AUTH_HEADER, state.config.service_auth_secret.as_str()). This transmits the plaintext secret on every internal request. Any TLS termination proxy, access log, or sidecar that records headers captures the master signing key. The HMAC signature is also sent — but the raw secret in the header makes signature-based protection moot because the verifier itself also checks the raw value (identity check in internal_service_auth_middleware) before touching the HMAC.
+Fix
+Remove the SERVICE_AUTH_HEADER raw-value transmission entirely from proxy_to_service(). The HMAC signature headers (X-Service-Timestamp, X-Service-Signature) are sufficient for verification.
+Update internal_service_auth_middleware in each internal service to drop the service_auth != state.service_auth_secret string-equality pre-check and rely solely on the HMAC verify call that already exists beneath it.
+Rotate SERVICE_AUTH_SECRET immediately after deployment since it may already be in logs.
+Test gate
+cargo test — add a unit test that calls the proxy and asserts no X-Service-Auth header containing the raw secret appears in the forwarded request.
+C-02 — Approval actor is caller-supplied, not from JWT
+[C-02] approved_by comes from request body, not authenticated sessionCRITICAL
+Location
+backend/policy-engine/src/main.rs → approve_approval() / reject_approval()
+Problem
+Both ApproveRequest { approved_by: Option<Uuid> } and RejectRequest { approved_by: Option<Uuid> } accept the approver's identity from the JSON body. A caller can pass any UUID they want — including a risk officer UUID they scraped from a list response — and the approval will be recorded as if that person acted. There is no cross-check against the authenticated JWT or API key user. This undermines the entire human-in-the-loop approval guarantee.
+Fix
+Pass the authenticated user through the approval handlers. Since the policy engine's internal service auth middleware already validates the inbound request from the gateway, and the gateway already resolves the JWT to an AuthenticatedUser, the gateway should inject the acting user's ID as a trusted internal header (e.g. X-Acting-User-Id) — signed into the HMAC payload.
+Drop approved_by from the public request structs. Derive it server-side from the signed header.
+Add a role check: only users with risk_officer or super_admin role may call approve/reject. The policy engine should enforce this with the signed acting-user header rather than trusting the gateway's role claim without verification.
+Test gate
+Integration test: attempt to approve an approval with a fabricated approved_by UUID not matching the authenticated caller — must return 403. Attempt to approve with a viewer role — must return 403.
+C-03 — In-memory rate limiter: memory leak + no horizontal scaling
+[C-03] RateLimiter buckets HashMap grows without bound; not shared across replicasCRITICAL
+Location
+backend/api-gateway/src/main.rs → RateLimiter struct + allow()
+Problem
+The RateLimiter::allow() method resets a bucket's counter when its window expires, but never removes stale entries. Every unique IP that hits the gateway creates a permanent entry in the Mutex<HashMap<String, (u32, Instant)>>. Under production traffic from thousands of IPs this is an unbounded memory leak. Additionally, since the HashMap lives in process memory, rate limit state is not shared across multiple gateway replicas — a trivially distributed request flood bypasses it entirely.
+Fix
+Replace the in-process HashMap with a Redis-backed sliding window counter. The REDIS_URL env var is already wired in docker-compose.yml — create a deadpool-redis or redis-rs pool in AppState and implement rate limiting with a Redis INCR + EXPIRE atomic pattern.
+Use a Lua script or the Redis atomic SET NX / INCR + EXPIRE idiom to ensure the window never drifts.
+If Redis is unavailable, fail open with a warning log (don't block traffic for an infra outage), but alert.
+Test gate
+Load test with wrk -t12 -c400 -d30s against the gateway from two separate clients simultaneously. Verify the combined request count triggers the limit, not per-client-per-replica counts.
+C-04 — Policy engine write-locks on every /check call
+[C-04] RwLock::write() acquired for every policy evaluation, serialising all /check requestsCRITICAL
+Location
+backend/policy-engine/src/main.rs → check_action_impl(), PolicyEngine::evaluate()
+Problem
+The engine.evaluate(&input)? call takes a .write() lock on Arc<RwLock<PolicyEngine>> because the regorus Engine::eval_query() requires &mut self. This means every simultaneous POST /api/v1/check is serialised behind a single mutex. For a service targeting <10ms p50 policy evaluation latency this is a correctness hazard at scale — two concurrent requests will queue, and latency under load collapses to sequential evaluation time × queue depth.
+Fix
+Restructure PolicyEngine so each request creates its own regorus::Engine instance, loaded from a read-only shared pool of compiled policy bytes. Policy compilation is the expensive part — do it once on activation and cache the compiled result.
+Change Arc<RwLock<PolicyEngine>> to Arc<PolicyEnginePool> where the pool holds a Vec<CompiledPolicy> behind a RwLock only for policy reload events, not evaluations.
+Alternatively, evaluate using a clone() of the engine per request if clone cost is acceptable — benchmark first.
+Test gate
+Concurrent load test: wrk -t8 -c200 against /api/v1/check. P99 latency must stay under 50ms. Prior to fix, P50 will degrade proportionally to concurrency.
+C-05 — RUST_LOG=debug hardcoded in Compose; PII exposure
+[C-05] All services run at debug log level in docker-compose.ymlCRITICAL
+Location
+infrastructure/docker-compose.yml → all service environment blocks
+Problem
+Every service has RUST_LOG: debug set unconditionally in docker-compose.yml. At debug level, Axum/Tower logs full request bodies, SQL query results, and header values. The gateway logs email addresses (from auth events). The policy engine logs the full Rego input JSON — which includes KYC credentials, jurisdiction flags, and wallet addresses. In production this violates the PII non-leakage requirement called out in the project's own TODO.
+Fix
+Set RUST_LOG to info for all services in the production Compose/K8s config. Use RUST_LOG: ${RUST_LOG:-info} so local dev can override.
+Switch to JSON-structured logs for production: replace tracing_subscriber::fmt::layer() with tracing_subscriber::fmt::layer().json() when APP_ENV != development.
+Audit all tracing::info! and tracing::debug! calls in every service for fields that could carry PII (email, wallet address, credentials). Replace with hashed or redacted representations.
+Test gate
+Run the stack at info level, grep stdout for email addresses, wallet addresses, or credential values. Zero matches required.
+Phase 2  High-Priority Hardening  —  Weeks 3–6
+Issues that create operational failure modes, audit blockers, or security gaps that any competent penetration tester will find immediately.
+H-01 — Zero test coverage on the critical path
+[H-01] No unit or integration tests for policy evaluation, ledger integrity, or authHIGH
+Location
+All backend services — no #[cfg(test)] modules in main.rs files
+Problem
+The only tests that exist are in backend/shared/src/crypto.rs — three small unit tests covering SHA-256, event hash chaining, and Merkle proof. Every other module — the policy engine's Rego parsing and decision logic, the ledger's hash-chain insert, API key creation, JWT validation, approval state machines — has zero test coverage. For a system that enforces financial policy decisions, this is unacceptable.
+Fix
+Policy engine: Unit tests for PolicyEngine::evaluate() covering all three decision branches (ALLOW, DENY, REQUIRE_APPROVAL), the default-allow path when no policies are loaded, and malformed Rego rejection.
+Movement ledger: Test that consecutive event inserts produce a valid hash chain — i.e. event[n].previous_hash == event[n-1].event_hash.
+Auth: Test that expired API keys, expired JWTs, and wrong secrets all return 401. Test that a request without any auth header returns 401.
+Integration: Spin up Postgres via testcontainers and run a full identity → policy → check_action → ledger event flow in a single test.
+Coverage target: 90%+ line coverage on policy-engine, movement-ledger, and shared before audit.
+Test gate
+cargo test --workspace must pass clean. cargo tarpaulin --workspace --out Lcov must report ≥ 90% for the three critical crates.
+H-02 — Frontend container missing all security hardening
+[H-02] Frontend service in docker-compose.yml has no user, read_only, cap_drop, or resource limitsHIGH
+Location
+infrastructure/docker-compose.yml → frontend service (compare to backend services)
+Problem
+The five backend services are correctly hardened: non-root user: "10001:10001", read_only: true, cap_drop: [ALL], no-new-privileges: true, and CPU/memory limits. The frontend service has none of these. If the Next.js process is compromised, it runs as root with write access to the entire container filesystem.
+Fix
+Add to the frontend service: user: "10001:10001", read_only: true, tmpfs: [/tmp, /app/.next/cache] (Next.js needs a writable cache dir), cap_drop: [ALL], security_opt: [no-new-privileges:true].
+Add resource limits matching the backend: cpus: "1.0", memory: 512M.
+Update the frontend Dockerfile to create a non-root user with UID 10001 matching the Compose config.
+Test gate
+Run docker inspect guardrail-console and confirm User: 10001:10001, ReadonlyRootfs: true. Verify Next.js starts and serves the console.
+H-03 — Internal service ports bound to 0.0.0.0 inside containers
+[H-03] All internal Axum services bind to 0.0.0.0:PORT — network policy is the only defenceHIGH
+Location
+All backend service main.rs files → let addr = format!("0.0.0.0:{}", port)
+Problem
+Each service binds 0.0.0.0 inside the container. In Docker Compose for dev, this is mitigated by the host-side 127.0.0.1:PORT binding. In Kubernetes without network policies, any pod in the cluster can reach identity-service:3001 or policy-engine:3002 directly — bypassing the API gateway and its auth middleware entirely. An attacker with any cluster foothold can call POST /api/v1/check on the policy engine without authentication.
+Fix
+In Kubernetes, apply NetworkPolicy resources that restrict ingress to each internal service to only the API gateway's pod selector. Internal services should be unreachable from any other pod.
+Alternatively (defence in depth): change the internal bind address to 127.0.0.1 and rely on a service mesh (e.g. Linkerd, Istio) with mTLS for cross-pod traffic. This is the longer-term architecture mentioned in docs/SECURITY_UPGRADES_PLAN.md.
+For Docker Compose: verify all internal services bind 127.0.0.1:PORT:PORT not PORT:PORT on the host.
+Test gate
+From a pod in the cluster that is NOT the gateway, attempt curl http://policy-engine:3002/api/v1/check without service auth headers. Must receive connection refused or network policy drop, not a 200 or 401.
+H-04 — check_action only records the most recently created active policy
+[H-04] Policy decision audit record always links to one policy even when multiple are activeHIGH
+Location
+backend/policy-engine/src/main.rs → check_action_impl() → 'Get first active policy'
+Problem
+The comment in the code says // simplified - should aggregate in production. The query is SELECT id, version FROM policies WHERE is_active = true ORDER BY created_at DESC LIMIT 1. When multiple active policies contribute to a decision (e.g. a withdrawal-tier policy AND a sanctions policy both evaluated), only the most recently created one is recorded in policy_decisions. The audit trail is therefore incomplete and could not support a regulatory inquiry where the operator needs to prove which rules governed a specific decision.
+Fix
+Track all evaluated policies. Collect the IDs of every policy that was loaded into the engine at evaluation time from engine.loaded_policies.
+Change policy_decisions schema to reference an array of policy IDs, or create a policy_decision_policies join table. Update the INSERT accordingly.
+Include all contributing policy IDs in the PolicyDecision response struct so callers and the audit log receive the complete attribution.
+Test gate
+Create two active policies. Send a check_action request. Verify the policy_decisions record references both policy IDs, not just one.
+H-05 — Database has init.sql only; no migration tooling
+[H-05] Schema changes have no migration path; supabase/migrations/ exists but SQLx migrations don'tHIGH
+Location
+scripts/init.sql, scripts/init.prod.sql, supabase/migrations/
+Problem
+There is a supabase/migrations/ directory but the Rust services use SQLx, which has its own migration system (sqlx migrate run). The Rust services don't run sqlx migrate run on startup. For production, every schema change requires manually running init.sql against a fresh database — there is no safe incremental upgrade path for a live system. Any future column addition or index change requires a full redeploy with downtime.
+Fix
+Add a migrations/ directory to each Rust service (or a shared one) with properly sequenced SQLx migration files (e.g. 20260101000000_init.sql).
+Call sqlx::migrate!().run(&db).await in each service's main() before starting the HTTP listener. This is the idiomatic SQLx pattern and handles first-run and subsequent upgrades automatically.
+CI should run cargo sqlx prepare to validate all compile-time queries against the current schema.
+Test gate
+Run sqlx migrate run against a clean Postgres instance. All 11 tables must be created correctly. Drop and re-run — must be idempotent.
+Phase 3  Audit-Grade Assurance & GA Readiness  —  Weeks 7–14
+Required before routing mainnet funds. External audit, operational runbooks, compliance-grade observability, and formal sign-off.
+M-01 — Redis not wired into Rust services despite docker-compose
+[M-01] REDIS_URL is set in Compose but no Rust service has a Redis connection or uses itMEDIUM
+Location
+infrastructure/docker-compose.yml (all services set REDIS_URL); backend/* (none use it)
+Problem
+Redis is declared as a dependency for four services in Compose. None of them actually connect to Redis. This means the planned caching layer, pub/sub for real-time events, and the Redis-backed rate limiter (see C-03) are all absent. The docker-compose dependency declaration creates false confidence.
+Fix
+Wire Redis via deadpool-redis or fred into the gateway (for rate limiting — see C-03) and the policy engine (for hot-policy caching to avoid repeated DB reads on every reload).
+Remove REDIS_URL from services that genuinely won't use it in the near term to avoid misleading Compose config.
+Test gate
+Verify via redis-cli monitor that gateway rate limit increments and policy engine cache hits/misses are flowing through Redis.
+M-02 — JWT expiry is 24 hours with no refresh mechanism
+[M-02] JWT_EXPIRY_HOURS defaults to 24; no refresh token or rotation endpointMEDIUM
+Location
+backend/api-gateway/src/main.rs → main() config, login_impl()
+Problem
+Admin console JWTs are valid for 24 hours (default) with no refresh flow. A stolen JWT gives an attacker full console access for up to 24 hours. For a system managing financial policy enforcement, console session tokens should be short-lived with a silent refresh pattern.
+Fix
+Reduce JWT_EXPIRY_HOURS to 1 hour for production.
+Implement a POST /api/v1/auth/refresh endpoint that accepts a longer-lived refresh token (stored as a database record with revocation support) and issues a new short-lived access JWT.
+Add a JWT revocation mechanism (blocklist in Redis or per-token version counter in the user record) so forced logout works immediately without waiting for expiry.
+Test gate
+Issue a JWT, wait for expiry (or set a 1-minute expiry in test config), attempt to use it — must return 401. Revoke a token and attempt to use it before expiry — must return 401.
+M-03 — No idempotency key on /check; duplicate events possible
+[M-03] POST /api/v1/check has no idempotency mechanism; network retries create duplicate decisionsMEDIUM
+Location
+backend/policy-engine/src/main.rs → check_action_impl(); backend/movement-ledger
+Problem
+If a bot retries a POST /api/v1/check after a network timeout, a second policy_decisions record and a second movement_event are created for the same underlying action. The audit trail shows two decisions for one intended action — making chain-of-custody analysis difficult and potentially causing double-approval generation for REQUIRE_APPROVAL decisions.
+Fix
+Accept an optional idempotency_key field in CheckActionRequest.
+Cache the response for each idempotency_key in Redis with a 24-hour TTL. On re-submission with the same key, return the cached response without re-evaluating.
+Document this in the SDK — the TypeScript and Python clients should auto-generate and send idempotency keys.
+Test gate
+Submit identical check_action requests with the same idempotency key. Verify exactly one policy_decisions row exists, and the second response is identical to the first.
+Solana Program — Account Constraint Validation
+The production hardening checklist explicitly flags: "Complete/validate account constraints in Anchor program" and "Validate PDA signer checks for all privileged instructions." These must be completed before the chain anchor is used to record mainnet-bound Merkle roots. Incomplete account constraints in Anchor programs are a well-known source of privilege escalation on Solana. The fuzz targets in backend/fuzz/fuzz_targets/solana_anchor.rs should be run for a minimum of 24 hours using cargo fuzz before the Solana program is deployed to mainnet.
+External Security Audit Requirements
+Before any mainnet traffic, a third-party security audit is required covering:
+Full backend Rust services: authentication, authorization, input validation, secret handling
+Ethereum smart contract (GuardRailAnchor.sol) — reentrancy, access control, overflow
+Solana Anchor program — account constraints, signer validation, CPI guards
+SDK security — key management, error handling, request signing
+The policy evaluation path specifically — can a malformed Rego policy cause denial-of-service or decision bypass?
+The repo's README states this requirement clearly. Do not route mainnet funds until audit sign-off is obtained and all High/Critical findings are remediated. Publish a sanitised audit summary in SECURITY_OVERVIEW.md.
+Sequenced Execution Plan
+Execute in strict order. Nothing in a later phase starts until all items in the current phase are green-checked and validated.
+#
+Item
+Owner Signal
+Gate
+C-01
+Remove raw secret from proxy header
+1 engineer, 0.5 day
+Unit test: no X-Service-Auth in forwarded requests
+C-02
+Approval actor from JWT, not body
+1 engineer, 1 day
+Integration test: 403 on fabricated approver
+C-03
+Redis-backed rate limiter
+1 engineer, 2 days
+Load test: distributed rate limit enforced
+C-04
+Parallelise policy evaluation
+1 engineer, 2–3 days
+wrk load test: P99 < 50ms under 200 concurrent
+C-05
+Info logging + JSON format in prod
+0.5 day
+grep: no PII in info-level output
+H-01
+Test pyramid (unit + integration)
+2 engineers, 1.5 weeks
+cargo tarpaulin ≥ 90% on critical crates
+H-02
+Harden frontend container
+0.5 day
+docker inspect: non-root, read-only FS
+H-03
+Network policy / internal service isolation
+1 engineer, 1 day
+Cluster test: internal service unreachable from non-gateway pod
+H-04
+Multi-policy decision attribution
+1 engineer, 1 day
+Audit query: both policy IDs in decision record
+H-05
+SQLx migration tooling
+1 engineer, 1 day
+Fresh DB migration runs clean; CI cargo sqlx prepare passes
+M-01
+Wire Redis into gateway + policy engine
+1 engineer, 1 day
+redis-cli monitor shows traffic
+M-02
+Short-lived JWTs + refresh flow
+1 engineer, 2 days
+Expired token returns 401; refresh issues new token
+M-03
+Idempotency keys on /check
+1 engineer, 1 day
+Duplicate request creates one decision record
+SOL
+Solana account constraint validation
+1 Solana engineer, 1 week
+24h fuzz run: no panics
+AUD
+External security audit
+3rd-party firm, 4–6 weeks
+All High/Critical findings remediated
+What the Codebase Gets Right
+These foundations are solid and should not be re-architected:
+HMAC-SHA256 inter-service request signing with timestamp skew validation (5-minute window). Correctly implemented in shared/src/crypto.rs and applied across all internal services. Fix C-01 above (drop the redundant raw-secret header) and this is production-grade.
+Hash-chained event ledger. The compute_event_hash() implementation is correct — sequence number, event type, actor, payload, previous hash, and timestamp are all included in the hash input. The genesis hash constant and chain verification logic are sound.
+Merkle tree and proof generation. The build_merkle_tree(), generate_merkle_proof(), and verify_merkle_proof() implementations in shared/src/crypto.rs are correct and have unit tests. The even-length padding and bottom-up construction are handled properly.
+Argon2 password hashing with proper verify_password() usage. Not rolling a custom scheme.
+Docker container hardening for all backend services: non-root UID 10001, read-only root filesystem, tmpfs for /tmp, CAP_DROP ALL, no-new-privileges, and memory/CPU limits.
+Strict secret mode: the gateway and policy engine refuse to start with dev-default secrets when APP_ENV is production. This is the right pattern.
+Rego policy DSL via regorus is a good choice — expressive, versioned, hot-reloadable. The policy simulation endpoint (POST /api/v1/policies/:id/simulate) is a genuinely useful feature for customers.
+Cargo deny, cargo audit, and SBOM generation are already wired into CI. Supply chain hygiene is ahead of most projects at this stage.
+Definition of Done for Mainnet
+The system is ready to route real funds when all of the following are true:
+All five CRITICAL items (C-01 through C-05) are implemented, tested, and green in CI.
+All five HIGH items (H-01 through H-05) are implemented, tested, and green in CI.
+cargo test --workspace passes with ≥90% coverage on policy-engine, movement-ledger, and shared crates.
+The Solana Anchor program passes a 24-hour fuzz run and all account constraints are validated by an engineer with Solana security experience.
+An external security audit is complete, all High and Critical findings are remediated, and a sanitised report is published.
+Staging environment runs at APP_ENV=production with real secrets from a secrets manager (not .env files) and structured JSON logging.
+An incident response runbook exists covering: service outage, hash chain tamper detection, smart contract emergency pause, secret rotation, and approval queue overflow.
+GuardRail Production Route  ·  Code review conducted February 21, 2026  ·  Generated by Claude

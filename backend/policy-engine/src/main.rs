@@ -7,7 +7,7 @@
 use axum::{
     body::Body,
     extract::{Path, Query, State},
-    http::{header, Method, Request, StatusCode},
+    http::{header, HeaderMap, Method, Request, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -16,14 +16,16 @@ use axum::{
 use chrono::{DateTime, Duration, Utc};
 use guardrail_shared::{
     Action, ActionContext, ActionType, ApiResponse, Approval, ApprovalStatus, CheckActionRequest,
-    CreatePolicyRequest, CredentialType, Decision, EventType, GuardRailError, IdentityType,
-    PaginatedResponse, Policy, PolicyDecision, Result, SERVICE_AUTH_HEADER,
-    SERVICE_SIGNATURE_HEADER, SERVICE_TIMESTAMP_HEADER,
+    CreatePolicyRequest, CredentialType, Decision, EvaluatedPolicy, EventType, GuardRailError,
+    IdentityType, PaginatedResponse, Policy, PolicyDecision, Result, AUTHENTICATED_ORG_ID_HEADER,
+    AUTHENTICATED_USER_ID_HEADER, AUTHENTICATED_USER_ROLE_HEADER, SERVICE_SIGNATURE_HEADER,
+    SERVICE_TIMESTAMP_HEADER,
 };
+use redis::AsyncCommands;
 use regorus::Engine;
 use serde::{Deserialize, Serialize};
 use sqlx::postgres::PgPoolOptions;
-use sqlx::PgPool;
+use sqlx::{PgPool, Row};
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
@@ -42,6 +44,7 @@ pub struct AppState {
     pub db: PgPool,
     pub engine: Arc<RwLock<PolicyEngine>>,
     pub http_client: reqwest::Client,
+    pub redis_client: Option<redis::Client>,
     pub movement_ledger_url: String,
     pub service_auth_secret: String,
     pub signature_max_skew_secs: i64,
@@ -94,7 +97,7 @@ impl PolicyEngine {
 
     /// Evaluate an action against loaded policies. Uses WASM when loaded (in-process);
     /// otherwise regorus. In dev, both paths can be compared (shadow mode).
-    pub fn evaluate(&mut self, input: &serde_json::Value) -> Result<PolicyEvalResult> {
+    pub fn evaluate(&self, input: &serde_json::Value) -> Result<PolicyEvalResult> {
         if let Some(ref wasm) = self.wasm_engine {
             let r: WasmEvalResult = wasm.evaluate(input)?;
             return Ok(PolicyEvalResult {
@@ -107,14 +110,14 @@ impl PolicyEngine {
     }
 
     /// Regorus (in-process Rego) evaluation path.
-    pub fn evaluate_regorus(&mut self, input: &serde_json::Value) -> Result<PolicyEvalResult> {
+    pub fn evaluate_regorus(&self, input: &serde_json::Value) -> Result<PolicyEvalResult> {
+        let mut engine = self.engine.clone();
         let input_value = regorus::Value::from_json_str(&input.to_string()).map_err(|e| {
             GuardRailError::PolicyEvaluation(format!("Failed to parse input: {}", e))
         })?;
-        self.engine.set_input(input_value);
+        engine.set_input(input_value);
         let query = "data.guardrail";
-        let results = self
-            .engine
+        let results = engine
             .eval_query(query.to_string(), false)
             .map_err(|e| GuardRailError::PolicyEvaluation(format!("Failed to evaluate: {}", e)))?;
         self.parse_decision(&results)
@@ -257,14 +260,38 @@ pub struct ApprovalListQuery {
 
 #[derive(Debug, Deserialize)]
 pub struct ApproveRequest {
-    pub approved_by: Option<Uuid>,
     pub comment: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct RejectRequest {
-    pub approved_by: Option<Uuid>,
     pub reason: String,
+}
+
+const IDEMPOTENCY_KEY_HEADER: &str = "idempotency-key";
+const CHECK_IDEMPOTENCY_TTL_HOURS: i64 = 24;
+const CHECK_IDEMPOTENCY_REDIS_PREFIX: &str = "guardrail:check-idempotency";
+
+fn header_value<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    headers
+        .get(name)
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+}
+
+fn service_actor_context_from_headers(headers: &HeaderMap) -> String {
+    guardrail_shared::canonicalize_service_actor_context(
+        header_value(headers, AUTHENTICATED_USER_ID_HEADER),
+        header_value(headers, AUTHENTICATED_USER_ROLE_HEADER),
+        header_value(headers, AUTHENTICATED_ORG_ID_HEADER),
+    )
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct CachedCheckDecisionEntry {
+    request_hash: String,
+    response_json: serde_json::Value,
 }
 
 #[derive(Debug, Deserialize)]
@@ -376,34 +403,6 @@ async fn internal_service_auth_middleware(
     }
 
     let headers = request.headers();
-    let service_auth = match headers
-        .get(SERVICE_AUTH_HEADER)
-        .and_then(|v| v.to_str().ok())
-    {
-        Some(v) => v,
-        None => {
-            return (
-                StatusCode::UNAUTHORIZED,
-                Json(ApiResponse::<()>::error(
-                    "UNAUTHORIZED",
-                    "Missing service auth header",
-                )),
-            )
-                .into_response();
-        }
-    };
-
-    if service_auth != state.service_auth_secret {
-        tracing::warn!("Rejected internal request with invalid service auth header");
-        return (
-            StatusCode::UNAUTHORIZED,
-            Json(ApiResponse::<()>::error(
-                "UNAUTHORIZED",
-                "Invalid service auth header",
-            )),
-        )
-            .into_response();
-    }
 
     let timestamp = match headers
         .get(SERVICE_TIMESTAMP_HEADER)
@@ -470,13 +469,15 @@ async fn internal_service_auth_middleware(
         }
     };
     let body_text = String::from_utf8_lossy(&body_bytes);
-    if !guardrail_shared::verify_service_request_signature(
+    let actor_context = service_actor_context_from_headers(&parts.headers);
+    if !guardrail_shared::verify_service_request_signature_with_context(
         &state.service_auth_secret,
         &method,
         &path,
         query.as_deref(),
         timestamp,
         &body_text,
+        Some(&actor_context),
         &signature,
     ) {
         tracing::warn!("Rejected internal request with invalid service signature");
@@ -669,10 +670,97 @@ async fn get_policy_impl(db: &PgPool, id: Uuid) -> Result<Policy> {
 
 async fn check_action(
     State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
     Json(req): Json<CheckActionRequest>,
 ) -> impl IntoResponse {
+    let request_identity_id = req.identity_id;
+
+    let idempotency_key = headers
+        .get(IDEMPOTENCY_KEY_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.trim())
+        .filter(|v| !v.is_empty())
+        .map(|v| v.to_string());
+
+    let request_hash = match idempotency_key.as_ref() {
+        Some(_) => match serde_json::to_string(&req) {
+            Ok(s) => Some(guardrail_shared::sha256_hex(s.as_bytes())),
+            Err(e) => {
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(ApiResponse::<PolicyDecision>::error(
+                        "INTERNAL_ERROR",
+                        format!("Failed to serialize request for idempotency hashing: {}", e),
+                    )),
+                );
+            }
+        },
+        None => None,
+    };
+
+    if let (Some(key), Some(hash)) = (idempotency_key.as_ref(), request_hash.as_deref()) {
+        match fetch_cached_check_decision(&state, request_identity_id, key).await {
+            Ok(Some((cached_hash, cached_response))) => {
+                if cached_hash != hash {
+                    return (
+                        StatusCode::CONFLICT,
+                        Json(ApiResponse::<PolicyDecision>::error(
+                            "IDEMPOTENCY_KEY_REUSE",
+                            "Idempotency key was previously used with a different request payload",
+                        )),
+                    );
+                }
+
+                let cached_decision: PolicyDecision = match serde_json::from_value(cached_response)
+                {
+                    Ok(v) => v,
+                    Err(e) => {
+                        return (
+                            StatusCode::INTERNAL_SERVER_ERROR,
+                            Json(ApiResponse::<PolicyDecision>::error(
+                                "INTERNAL_ERROR",
+                                format!("Corrupt idempotency cache payload: {}", e),
+                            )),
+                        );
+                    }
+                };
+
+                return (StatusCode::OK, Json(ApiResponse::success(cached_decision)));
+            }
+            Ok(None) => {}
+            Err(e) => {
+                let status = StatusCode::from_u16(e.status_code())
+                    .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+                return (
+                    status,
+                    Json(ApiResponse::<PolicyDecision>::error(
+                        e.error_code(),
+                        e.to_string(),
+                    )),
+                );
+            }
+        }
+    }
+
     match check_action_impl(&state, req).await {
-        Ok(decision) => (StatusCode::OK, Json(ApiResponse::success(decision))),
+        Ok(decision) => {
+            if let (Some(key), Some(hash)) = (idempotency_key.as_ref(), request_hash.as_deref()) {
+                if let Err(e) =
+                    cache_check_decision(&state, request_identity_id, key, hash, &decision).await
+                {
+                    let status = StatusCode::from_u16(e.status_code())
+                        .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+                    return (
+                        status,
+                        Json(ApiResponse::<PolicyDecision>::error(
+                            e.error_code(),
+                            e.to_string(),
+                        )),
+                    );
+                }
+            }
+            (StatusCode::OK, Json(ApiResponse::success(decision)))
+        }
         Err(e) => {
             let status =
                 StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
@@ -685,6 +773,169 @@ async fn check_action(
             )
         }
     }
+}
+
+async fn fetch_cached_check_decision(
+    state: &AppState,
+    identity_id: Uuid,
+    idempotency_key: &str,
+) -> Result<Option<(String, serde_json::Value)>> {
+    let redis_key = format!(
+        "{}:{}:{}",
+        CHECK_IDEMPOTENCY_REDIS_PREFIX, identity_id, idempotency_key
+    );
+
+    if let Some(client) = &state.redis_client {
+        match client.get_multiplexed_async_connection().await {
+            Ok(mut conn) => {
+                let cached: redis::RedisResult<Option<String>> = conn.get(&redis_key).await;
+                match cached {
+                    Ok(Some(payload)) => {
+                        match serde_json::from_str::<CachedCheckDecisionEntry>(&payload) {
+                            Ok(entry) => {
+                                return Ok(Some((entry.request_hash, entry.response_json)));
+                            }
+                            Err(e) => {
+                                tracing::warn!(
+                                    "Ignoring malformed Redis idempotency cache entry: {}",
+                                    e
+                                );
+                            }
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(e) => {
+                        tracing::warn!("Redis idempotency cache read failed: {}", e);
+                    }
+                }
+            }
+            Err(e) => {
+                tracing::warn!("Redis connection for idempotency cache failed: {}", e);
+            }
+        }
+    }
+
+    let now = Utc::now();
+    let row = sqlx::query(
+        r#"
+        SELECT request_hash, response_json
+        FROM check_action_idempotency
+        WHERE idempotency_key = $1
+          AND identity_id = $2
+          AND expires_at > $3
+        "#,
+    )
+    .bind(idempotency_key)
+    .bind(identity_id)
+    .bind(now)
+    .fetch_optional(&state.db)
+    .await?;
+
+    if let Some(row) = row {
+        let request_hash = row.try_get::<String, _>("request_hash")?;
+        let response_json = row.try_get::<serde_json::Value, _>("response_json")?;
+
+        if let Some(client) = &state.redis_client {
+            let entry = CachedCheckDecisionEntry {
+                request_hash: request_hash.clone(),
+                response_json: response_json.clone(),
+            };
+            let ttl_secs = (CHECK_IDEMPOTENCY_TTL_HOURS * 3600) as usize;
+            if let Ok(payload) = serde_json::to_string(&entry) {
+                if let Ok(mut conn) = client.get_multiplexed_async_connection().await {
+                    let set_result: redis::RedisResult<()> =
+                        conn.set_ex(&redis_key, payload, ttl_secs).await;
+                    if let Err(e) = set_result {
+                        tracing::warn!("Redis idempotency cache write-through failed: {}", e);
+                    }
+                }
+            }
+        }
+
+        Ok(Some((request_hash, response_json)))
+    } else {
+        Ok(None)
+    }
+}
+
+async fn cache_check_decision(
+    state: &AppState,
+    identity_id: Uuid,
+    idempotency_key: &str,
+    request_hash: &str,
+    decision: &PolicyDecision,
+) -> Result<()> {
+    let now = Utc::now();
+    let expires_at = now + Duration::hours(CHECK_IDEMPOTENCY_TTL_HOURS);
+    let response_json = serde_json::to_value(decision)?;
+
+    let result = sqlx::query(
+        r#"
+        INSERT INTO check_action_idempotency (
+            idempotency_key,
+            identity_id,
+            request_hash,
+            response_json,
+            created_at,
+            expires_at
+        )
+        VALUES ($1, $2, $3, $4, $5, $6)
+        ON CONFLICT (idempotency_key, identity_id)
+        DO UPDATE
+        SET request_hash = EXCLUDED.request_hash,
+            response_json = EXCLUDED.response_json,
+            created_at = EXCLUDED.created_at,
+            expires_at = EXCLUDED.expires_at
+        WHERE check_action_idempotency.request_hash = EXCLUDED.request_hash
+           OR check_action_idempotency.expires_at <= NOW()
+        "#,
+    )
+    .bind(idempotency_key)
+    .bind(identity_id)
+    .bind(request_hash)
+    .bind(&response_json)
+    .bind(now)
+    .bind(expires_at)
+    .execute(&state.db)
+    .await?;
+
+    if result.rows_affected() == 0 {
+        return Err(GuardRailError::Conflict(
+            "Idempotency key reuse with different request payload".to_string(),
+        ));
+    }
+
+    if let Some(client) = &state.redis_client {
+        let redis_key = format!(
+            "{}:{}:{}",
+            CHECK_IDEMPOTENCY_REDIS_PREFIX, identity_id, idempotency_key
+        );
+        let entry = CachedCheckDecisionEntry {
+            request_hash: request_hash.to_string(),
+            response_json,
+        };
+        let ttl_secs = (CHECK_IDEMPOTENCY_TTL_HOURS * 3600) as usize;
+
+        match serde_json::to_string(&entry) {
+            Ok(payload) => match client.get_multiplexed_async_connection().await {
+                Ok(mut conn) => {
+                    let set_result: redis::RedisResult<()> =
+                        conn.set_ex(&redis_key, payload, ttl_secs).await;
+                    if let Err(e) = set_result {
+                        tracing::warn!("Redis idempotency cache write failed: {}", e);
+                    }
+                }
+                Err(e) => {
+                    tracing::warn!("Redis connection for idempotency cache failed: {}", e);
+                }
+            },
+            Err(e) => {
+                tracing::warn!("Failed to serialize idempotency cache payload: {}", e);
+            }
+        }
+    }
+
+    Ok(())
 }
 
 async fn check_action_impl(state: &AppState, req: CheckActionRequest) -> Result<PolicyDecision> {
@@ -739,31 +990,43 @@ async fn check_action_impl(state: &AppState, req: CheckActionRequest) -> Result<
 
     // Evaluate policies
     let eval_result = {
-        let mut engine = state.engine.write().await;
+        let engine = state.engine.read().await;
         engine.evaluate(&input)?
     };
     let decision = eval_result.decision;
     let reasons = eval_result.reasons.clone();
     let required_approvers = eval_result.required_approvers.clone();
 
-    // Get first active policy for recording (simplified - should aggregate in production)
-    let policy = sqlx::query!(
+    // Snapshot all active policies for decision provenance recording.
+    let active_policy_rows = sqlx::query(
         r#"
         SELECT id, version
         FROM policies
         WHERE is_active = true
         ORDER BY created_at DESC
-        LIMIT 1
         "#,
     )
-    .fetch_optional(&state.db)
+    .fetch_all(&state.db)
     .await?;
+    let active_policies: Vec<(Uuid, String)> = active_policy_rows
+        .into_iter()
+        .map(|row| {
+            let id = row.try_get::<Uuid, _>("id")?;
+            let version = row.try_get::<String, _>("version")?;
+            Ok((id, version))
+        })
+        .collect::<std::result::Result<_, sqlx::Error>>()?;
+    let primary_policy = active_policies.first();
+    let primary_policy_id = primary_policy.map(|(id, _)| *id);
+    let primary_policy_version = primary_policy.map(|(_, version)| version.clone());
 
     let decision_id = Uuid::new_v4();
     let now = chrono::Utc::now();
 
     // Record decision in database
-    if let Some(p) = &policy {
+    if let (Some(policy_id), Some(policy_version)) =
+        (primary_policy_id, primary_policy_version.clone())
+    {
         sqlx::query(
             r#"
             INSERT INTO policy_decisions (id, identity_id, policy_id, policy_version, action_type, action_payload, context, decision, reasons, required_approvers, created_at)
@@ -772,8 +1035,8 @@ async fn check_action_impl(state: &AppState, req: CheckActionRequest) -> Result<
         )
         .bind(decision_id)
         .bind(req.identity_id)
-        .bind(p.id)
-        .bind(p.version.clone())
+        .bind(policy_id)
+        .bind(policy_version)
         .bind(format!("{:?}", req.action.action_type))
         .bind(serde_json::to_value(&req.action)?)
         .bind(serde_json::to_value(&req.context)?)
@@ -783,10 +1046,33 @@ async fn check_action_impl(state: &AppState, req: CheckActionRequest) -> Result<
         .bind(now)
         .execute(&state.db)
         .await?;
+
+        for (evaluation_order, (policy_id, policy_version)) in active_policies.iter().enumerate() {
+            sqlx::query(
+                r#"
+                INSERT INTO policy_decision_evaluations (decision_id, policy_id, policy_version, evaluation_order, created_at)
+                VALUES ($1, $2, $3, $4, $5)
+                ON CONFLICT (decision_id, policy_id, policy_version) DO NOTHING
+                "#,
+            )
+            .bind(decision_id)
+            .bind(*policy_id)
+            .bind(policy_version)
+            .bind(evaluation_order as i32)
+            .bind(now)
+            .execute(&state.db)
+            .await?;
+        }
     }
 
     // Create approval records when required
     if decision == Decision::RequireApproval {
+        if primary_policy_id.is_none() {
+            return Err(GuardRailError::PolicyEvaluation(
+                "Cannot create approval workflow without an active policy record".to_string(),
+            ));
+        }
+
         let roles = if required_approvers.is_empty() {
             vec!["risk_officer".to_string()]
         } else {
@@ -855,8 +1141,12 @@ async fn check_action_impl(state: &AppState, req: CheckActionRequest) -> Result<
         decision_id,
         serde_json::json!({
             "decision_id": decision_id,
-            "policy_id": policy.as_ref().map(|p| p.id),
-            "policy_version": policy.as_ref().map(|p| p.version.clone()),
+            "policy_id": primary_policy_id,
+            "policy_version": primary_policy_version.clone(),
+            "evaluated_policies": active_policies.iter().map(|(policy_id, policy_version)| serde_json::json!({
+                "policy_id": policy_id,
+                "policy_version": policy_version,
+            })).collect::<Vec<_>>(),
             "decision": decision,
             "input_hash": input_hash,
             "output_hash": output_hash,
@@ -875,11 +1165,15 @@ async fn check_action_impl(state: &AppState, req: CheckActionRequest) -> Result<
         decision,
         reasons: eval_result.reasons,
         required_approvers: eval_result.required_approvers,
-        policy_id: policy.as_ref().map(|p| p.id).unwrap_or(Uuid::nil()),
-        policy_version: policy
-            .as_ref()
-            .map(|p| p.version.clone())
-            .unwrap_or_default(),
+        policy_id: primary_policy_id.unwrap_or(Uuid::nil()),
+        policy_version: primary_policy_version.unwrap_or_default(),
+        evaluated_policies: active_policies
+            .iter()
+            .map(|(policy_id, policy_version)| EvaluatedPolicy {
+                policy_id: *policy_id,
+                policy_version: policy_version.clone(),
+            })
+            .collect(),
         evaluated_at: now,
     })
 }
@@ -969,12 +1263,63 @@ async fn list_approvals(
     (StatusCode::OK, Json(ApiResponse::success(response)))
 }
 
+fn authenticated_user_id_from_headers(headers: &axum::http::HeaderMap) -> Result<Uuid> {
+    let raw = headers
+        .get(AUTHENTICATED_USER_ID_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .ok_or_else(|| {
+            GuardRailError::Unauthorized("Missing authenticated user header".to_string())
+        })?;
+
+    Uuid::parse_str(raw)
+        .map_err(|_| GuardRailError::Unauthorized("Invalid authenticated user header".to_string()))
+}
+
+fn authenticated_user_role_from_headers(headers: &axum::http::HeaderMap) -> Result<String> {
+    headers
+        .get(AUTHENTICATED_USER_ROLE_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .map(|role| role.trim().to_string())
+        .filter(|role| !role.is_empty())
+        .ok_or_else(|| GuardRailError::Unauthorized("Missing authenticated role header".to_string()))
+}
+
+fn can_process_approval(actor_role: &str, required_role: &str) -> bool {
+    actor_role.eq_ignore_ascii_case("super_admin")
+        || actor_role.eq_ignore_ascii_case(required_role)
+}
+
 async fn approve_approval(
     State(state): State<Arc<AppState>>,
     Path(id): Path<Uuid>,
-    Json(req): Json<ApproveRequest>,
+    headers: axum::http::HeaderMap,
+    Json(_req): Json<ApproveRequest>,
 ) -> impl IntoResponse {
     let now = chrono::Utc::now();
+    let approved_by = match authenticated_user_id_from_headers(&headers) {
+        Ok(id) => id,
+        Err(e) => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(ApiResponse::<Approval>::error(
+                    e.error_code(),
+                    e.to_string(),
+                )),
+            );
+        }
+    };
+    let approver_role = match authenticated_user_role_from_headers(&headers) {
+        Ok(role) => role,
+        Err(e) => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(ApiResponse::<Approval>::error(
+                    e.error_code(),
+                    e.to_string(),
+                )),
+            );
+        }
+    };
 
     let approval = match sqlx::query_as!(
         Approval,
@@ -1028,6 +1373,19 @@ async fn approve_approval(
         );
     }
 
+    if !can_process_approval(&approver_role, &approval.required_role) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(ApiResponse::<Approval>::error(
+                "FORBIDDEN",
+                format!(
+                    "Role '{}' cannot process approvals requiring '{}'",
+                    approver_role, approval.required_role
+                ),
+            )),
+        );
+    }
+
     if approval.expires_at < now {
         let err = GuardRailError::ApprovalExpired;
         return (
@@ -1062,7 +1420,7 @@ async fn approve_approval(
             created_at as "created_at!: DateTime<Utc>"
         "#,
         id,
-        req.approved_by,
+        approved_by,
         now,
     )
     .fetch_one(&state.db)
@@ -1083,9 +1441,34 @@ async fn approve_approval(
 async fn reject_approval(
     State(state): State<Arc<AppState>>,
     Path(id): Path<Uuid>,
+    headers: axum::http::HeaderMap,
     Json(req): Json<RejectRequest>,
 ) -> impl IntoResponse {
     let now = chrono::Utc::now();
+    let approved_by = match authenticated_user_id_from_headers(&headers) {
+        Ok(id) => id,
+        Err(e) => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(ApiResponse::<Approval>::error(
+                    e.error_code(),
+                    e.to_string(),
+                )),
+            );
+        }
+    };
+    let approver_role = match authenticated_user_role_from_headers(&headers) {
+        Ok(role) => role,
+        Err(e) => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(ApiResponse::<Approval>::error(
+                    e.error_code(),
+                    e.to_string(),
+                )),
+            );
+        }
+    };
 
     if req.reason.trim().is_empty() {
         return (
@@ -1149,6 +1532,19 @@ async fn reject_approval(
         );
     }
 
+    if !can_process_approval(&approver_role, &approval.required_role) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(ApiResponse::<Approval>::error(
+                "FORBIDDEN",
+                format!(
+                    "Role '{}' cannot process approvals requiring '{}'",
+                    approver_role, approval.required_role
+                ),
+            )),
+        );
+    }
+
     if approval.expires_at < now {
         let err = GuardRailError::ApprovalExpired;
         return (
@@ -1183,7 +1579,7 @@ async fn reject_approval(
             created_at as "created_at!: DateTime<Utc>"
         "#,
         id,
-        req.approved_by,
+        approved_by,
         now,
         req.reason,
     )
@@ -1516,7 +1912,6 @@ async fn record_policy_decision_event(
         .http_client
         .post(endpoint)
         .header(header::CONTENT_TYPE, "application/json")
-        .header(SERVICE_AUTH_HEADER, state.service_auth_secret.as_str())
         .header(SERVICE_TIMESTAMP_HEADER, timestamp.to_string())
         .header(SERVICE_SIGNATURE_HEADER, signature)
         .body(body)
@@ -1686,18 +2081,27 @@ fn create_router(state: Arc<AppState>, cors_allowed_origins: Vec<header::HeaderV
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    // Initialize tracing
-    tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "policy_engine=debug,tower_http=debug".into()),
-        )
-        .with(tracing_subscriber::fmt::layer())
-        .init();
-
     // Load environment variables
     dotenvy::dotenv().ok();
     let runtime_env = app_runtime_env();
+    if is_structured_logging_env(&runtime_env) {
+        tracing_subscriber::registry()
+            .with(
+                tracing_subscriber::EnvFilter::try_from_default_env()
+                    .unwrap_or_else(|_| "policy_engine=debug,tower_http=debug".into()),
+            )
+            .with(tracing_subscriber::fmt::layer().json())
+            .init();
+    } else {
+        tracing_subscriber::registry()
+            .with(
+                tracing_subscriber::EnvFilter::try_from_default_env()
+                    .unwrap_or_else(|_| "policy_engine=debug,tower_http=debug".into()),
+            )
+            .with(tracing_subscriber::fmt::layer())
+            .init();
+    }
+
     let service_auth_secret = resolve_service_auth_secret(&runtime_env)?;
     let signature_max_skew_secs = std::env::var("REQUEST_SIGNATURE_MAX_SKEW_SECS")
         .ok()
@@ -1711,6 +2115,7 @@ async fn main() -> anyhow::Result<()> {
         .max_connections(10)
         .connect(&database_url)
         .await?;
+    sqlx::migrate!("../../supabase/migrations").run(&db).await?;
 
     tracing::info!("Connected to database");
 
@@ -1737,6 +2142,19 @@ async fn main() -> anyhow::Result<()> {
     let engine = Arc::new(RwLock::new(policy_engine));
     let movement_ledger_url = std::env::var("MOVEMENT_LEDGER_URL")
         .unwrap_or_else(|_| "http://localhost:3003".to_string());
+    let redis_client =
+        std::env::var("REDIS_URL")
+            .ok()
+            .and_then(|url| match redis::Client::open(url) {
+                Ok(client) => Some(client),
+                Err(e) => {
+                    tracing::warn!(
+                        "Failed to initialize Redis client for idempotency cache: {}",
+                        e
+                    );
+                    None
+                }
+            });
     let http_client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(10))
         .build()?;
@@ -1746,6 +2164,7 @@ async fn main() -> anyhow::Result<()> {
         db: db.clone(),
         engine,
         http_client,
+        redis_client,
         movement_ledger_url,
         service_auth_secret,
         signature_max_skew_secs,
@@ -1778,7 +2197,10 @@ async fn main() -> anyhow::Result<()> {
 
     // Start server
     let port = std::env::var("PORT").unwrap_or_else(|_| "3002".to_string());
-    let addr = format!("0.0.0.0:{}", port);
+    let bind_host = std::env::var("BIND_HOST")
+        .or_else(|_| std::env::var("SERVICE_BIND_HOST"))
+        .unwrap_or_else(|_| "127.0.0.1".to_string());
+    let addr = format!("{}:{}", bind_host, port);
 
     tracing::info!("Policy Engine listening on {}", addr);
 
@@ -1801,6 +2223,10 @@ fn app_runtime_env() -> String {
 
 fn is_strict_secret_mode(runtime_env: &str) -> bool {
     !matches!(runtime_env, "dev" | "development" | "local" | "test")
+}
+
+fn is_structured_logging_env(runtime_env: &str) -> bool {
+    matches!(runtime_env, "prod" | "production" | "staging")
 }
 
 fn resolve_service_auth_secret(runtime_env: &str) -> anyhow::Result<String> {

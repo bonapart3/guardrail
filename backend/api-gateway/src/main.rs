@@ -17,9 +17,10 @@ use axum::{
 };
 use guardrail_shared::{crypto, ApiResponse, GuardRailError, Result};
 use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
+use redis::AsyncCommands;
 use serde::{Deserialize, Serialize};
 use sqlx::postgres::PgPoolOptions;
-use sqlx::PgPool;
+use sqlx::{PgPool, Row};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -47,6 +48,7 @@ pub struct GatewayConfig {
     pub jwt_secret: String,
     pub service_auth_secret: String,
     pub jwt_expiry_hours: i64,
+    pub refresh_token_expiry_days: i64,
     pub identity_service_url: String,
     pub policy_engine_url: String,
     pub movement_ledger_url: String,
@@ -65,22 +67,75 @@ pub struct GatewayConfig {
 pub struct RateLimiter {
     window: Duration,
     max_requests: u32,
-    buckets: Arc<Mutex<HashMap<String, (u32, Instant)>>>,
+    redis_client: Option<redis::Client>,
+    fallback_buckets: Arc<Mutex<HashMap<String, (u32, Instant)>>>,
+    fallback_max_buckets: usize,
 }
 
 impl RateLimiter {
-    pub fn new(max_requests: u32, window_secs: u64) -> Self {
+    pub fn new(max_requests: u32, window_secs: u64, redis_url: Option<&str>) -> Self {
+        let redis_client = redis_url.and_then(|url| match redis::Client::open(url) {
+            Ok(client) => Some(client),
+            Err(e) => {
+                tracing::warn!("Failed to initialize Redis rate limiter client: {}", e);
+                None
+            }
+        });
+
         Self {
             window: Duration::from_secs(window_secs),
             max_requests,
-            buckets: Arc::new(Mutex::new(HashMap::new())),
+            redis_client,
+            fallback_buckets: Arc::new(Mutex::new(HashMap::new())),
+            fallback_max_buckets: 100_000,
         }
     }
 
     /// Returns true if the request is allowed; false if rate limit exceeded.
     pub async fn allow(&self, key: &str) -> bool {
-        let mut map = self.buckets.lock().await;
+        if let Some(client) = &self.redis_client {
+            match self.allow_with_redis(client, key).await {
+                Ok(allowed) => return allowed,
+                Err(e) => {
+                    tracing::warn!(
+                        "Redis rate limiter query failed, using in-memory fallback: {}",
+                        e
+                    );
+                }
+            }
+        }
+
+        self.allow_with_fallback(key).await
+    }
+
+    async fn allow_with_redis(
+        &self,
+        client: &redis::Client,
+        key: &str,
+    ) -> redis::RedisResult<bool> {
+        let mut conn = client.get_multiplexed_async_connection().await?;
+        let redis_key = format!("guardrail:rate_limit:{}", key);
+        let count: i64 = conn.incr(&redis_key, 1).await?;
+        if count == 1 {
+            let _: bool = conn
+                .expire(&redis_key, self.window.as_secs() as usize)
+                .await?;
+        }
+        Ok(count <= self.max_requests as i64)
+    }
+
+    async fn allow_with_fallback(&self, key: &str) -> bool {
+        let mut map = self.fallback_buckets.lock().await;
         let now = Instant::now();
+
+        // Bound memory by evicting expired windows before processing this key.
+        map.retain(|_, (_, window_start)| now.duration_since(*window_start) < self.window);
+
+        if !map.contains_key(key) && map.len() >= self.fallback_max_buckets {
+            tracing::warn!("In-memory rate limiter bucket cap reached; rejecting new key");
+            return false;
+        }
+
         let entry = map.entry(key.to_string()).or_insert((0, now));
         let (ref mut count, ref mut window_start) = *entry;
 
@@ -127,6 +182,10 @@ pub enum AuthMethod {
     ApiKey,
 }
 
+const AUTHENTICATED_USER_ID_HEADER: &str = crypto::AUTHENTICATED_USER_ID_HEADER;
+const AUTHENTICATED_USER_ROLE_HEADER: &str = crypto::AUTHENTICATED_USER_ROLE_HEADER;
+const AUTHENTICATED_ORG_ID_HEADER: &str = crypto::AUTHENTICATED_ORG_ID_HEADER;
+
 #[derive(Debug, Deserialize)]
 pub struct LoginRequest {
     pub email: String,
@@ -137,7 +196,32 @@ pub struct LoginRequest {
 pub struct LoginResponse {
     pub token: String,
     pub expires_at: chrono::DateTime<chrono::Utc>,
+    pub refresh_token: String,
+    pub refresh_expires_at: chrono::DateTime<chrono::Utc>,
     pub user: UserInfo,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RefreshTokenRequest {
+    pub refresh_token: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RefreshTokenResponse {
+    pub token: String,
+    pub expires_at: chrono::DateTime<chrono::Utc>,
+    pub refresh_token: String,
+    pub refresh_expires_at: chrono::DateTime<chrono::Utc>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct LogoutRequest {
+    pub refresh_token: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct LogoutResponse {
+    pub revoked: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -264,6 +348,22 @@ fn client_rate_limit_key(headers: &HeaderMap) -> String {
     "unknown".to_string()
 }
 
+fn header_value<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    headers
+        .get(name)
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+}
+
+fn service_actor_context_from_headers(headers: &HeaderMap) -> String {
+    crypto::canonicalize_service_actor_context(
+        header_value(headers, AUTHENTICATED_USER_ID_HEADER),
+        header_value(headers, AUTHENTICATED_USER_ROLE_HEADER),
+        header_value(headers, AUTHENTICATED_ORG_ID_HEADER),
+    )
+}
+
 /// Basic per-key fixed-window rate limiter middleware.
 async fn rate_limit_middleware(
     State(state): State<Arc<AppState>>,
@@ -296,6 +396,51 @@ async fn rate_limit_middleware(
 // Authentication Handlers
 // ============================================================================
 
+fn generate_access_token(
+    config: &GatewayConfig,
+    user_id: Uuid,
+    email: &str,
+    role: &str,
+    organization_id: Option<Uuid>,
+) -> Result<(String, chrono::DateTime<chrono::Utc>)> {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as usize;
+    let expiry = now + (config.jwt_expiry_hours as usize * 3600);
+
+    let claims = Claims {
+        sub: user_id.to_string(),
+        email: email.to_string(),
+        role: role.to_string(),
+        org_id: organization_id.map(|id| id.to_string()),
+        exp: expiry,
+        iat: now,
+    };
+
+    let token = encode(
+        &Header::default(),
+        &claims,
+        &EncodingKey::from_secret(config.jwt_secret.as_bytes()),
+    )
+    .map_err(|e| GuardRailError::Internal(format!("Failed to generate token: {}", e)))?;
+
+    let expires_at = chrono::Utc::now() + chrono::Duration::hours(config.jwt_expiry_hours);
+    Ok((token, expires_at))
+}
+
+fn generate_refresh_token() -> String {
+    let token_bytes: [u8; 32] = rand::random();
+    hex::encode(token_bytes)
+}
+
+fn pii_fingerprint(value: &str) -> String {
+    crypto::sha256_hex(value.as_bytes())
+        .chars()
+        .take(12)
+        .collect()
+}
+
 async fn login(
     State(state): State<Arc<AppState>>,
     Json(req): Json<LoginRequest>,
@@ -320,7 +465,7 @@ async fn login_impl(state: &AppState, req: LoginRequest) -> Result<LoginResponse
         event = "auth_attempt",
         auth_method = "password",
         outcome = "attempt",
-        email = %req.email
+        email_hash = %pii_fingerprint(&req.email)
     );
 
     // Find user by email
@@ -342,7 +487,7 @@ async fn login_impl(state: &AppState, req: LoginRequest) -> Result<LoginResponse
                 auth_method = "password",
                 outcome = "failure",
                 reason = "invalid_email",
-                email = %req.email
+                email_hash = %pii_fingerprint(&req.email)
             );
             return Err(GuardRailError::Unauthorized(
                 "Invalid credentials".to_string(),
@@ -370,7 +515,7 @@ async fn login_impl(state: &AppState, req: LoginRequest) -> Result<LoginResponse
             auth_method = "password",
             outcome = "failure",
             reason = "invalid_password",
-            email = %user.email,
+            email_hash = %pii_fingerprint(&user.email),
             user_id = %user.id
         );
         return Err(GuardRailError::Unauthorized(
@@ -378,29 +523,30 @@ async fn login_impl(state: &AppState, req: LoginRequest) -> Result<LoginResponse
         ));
     }
 
-    // Generate JWT
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_secs() as usize;
+    let (token, expires_at) = generate_access_token(
+        &state.config,
+        user.id,
+        &user.email,
+        &user.role,
+        user.organization_id,
+    )?;
+    let refresh_token = generate_refresh_token();
+    let refresh_token_hash = crypto::sha256_hex(refresh_token.as_bytes());
+    let refresh_expires_at =
+        chrono::Utc::now() + chrono::Duration::days(state.config.refresh_token_expiry_days);
 
-    let expiry = now + (state.config.jwt_expiry_hours as usize * 3600);
-
-    let claims = Claims {
-        sub: user.id.to_string(),
-        email: user.email.clone(),
-        role: user.role.clone(),
-        org_id: user.organization_id.map(|id| id.to_string()),
-        exp: expiry,
-        iat: now,
-    };
-
-    let token = encode(
-        &Header::default(),
-        &claims,
-        &EncodingKey::from_secret(state.config.jwt_secret.as_bytes()),
+    sqlx::query(
+        r#"
+        INSERT INTO auth_refresh_tokens (id, user_id, token_hash, expires_at, created_at)
+        VALUES ($1, $2, $3, $4, NOW())
+        "#,
     )
-    .map_err(|e| GuardRailError::Internal(format!("Failed to generate token: {}", e)))?;
+    .bind(Uuid::new_v4())
+    .bind(user.id)
+    .bind(refresh_token_hash)
+    .bind(refresh_expires_at)
+    .execute(&state.db)
+    .await?;
 
     // Update last login
     sqlx::query!(
@@ -410,13 +556,11 @@ async fn login_impl(state: &AppState, req: LoginRequest) -> Result<LoginResponse
     .execute(&state.db)
     .await?;
 
-    let expires_at = chrono::Utc::now() + chrono::Duration::hours(state.config.jwt_expiry_hours);
-
     tracing::info!(
         event = "auth_attempt",
         auth_method = "password",
         outcome = "success",
-        email = %user.email,
+        email_hash = %pii_fingerprint(&user.email),
         user_id = %user.id,
         role = %user.role
     );
@@ -424,11 +568,186 @@ async fn login_impl(state: &AppState, req: LoginRequest) -> Result<LoginResponse
     Ok(LoginResponse {
         token,
         expires_at,
+        refresh_token,
+        refresh_expires_at,
         user: UserInfo {
             id: user.id,
             email: user.email,
             role: user.role,
         },
+    })
+}
+
+async fn refresh_token(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<RefreshTokenRequest>,
+) -> impl IntoResponse {
+    match refresh_token_impl(&state, req).await {
+        Ok(response) => (StatusCode::OK, Json(ApiResponse::success(response))),
+        Err(e) => {
+            let status = StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::UNAUTHORIZED);
+            (
+                status,
+                Json(ApiResponse::<RefreshTokenResponse>::error(
+                    e.error_code(),
+                    e.to_string(),
+                )),
+            )
+        }
+    }
+}
+
+async fn refresh_token_impl(
+    state: &AppState,
+    req: RefreshTokenRequest,
+) -> Result<RefreshTokenResponse> {
+    if req.refresh_token.trim().is_empty() {
+        return Err(GuardRailError::Validation(
+            "refresh_token is required".to_string(),
+        ));
+    }
+
+    let current_token_hash = crypto::sha256_hex(req.refresh_token.as_bytes());
+    let mut tx = state.db.begin().await?;
+
+    let token_row = sqlx::query(
+        r#"
+        SELECT
+            rt.user_id,
+            rt.expires_at,
+            rt.revoked_at,
+            u.email,
+            u.role,
+            u.organization_id,
+            u.is_active
+        FROM auth_refresh_tokens rt
+        JOIN users u ON u.id = rt.user_id
+        WHERE rt.token_hash = $1
+        FOR UPDATE
+        "#,
+    )
+    .bind(&current_token_hash)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| GuardRailError::Unauthorized("Invalid refresh token".to_string()))?;
+
+    let revoked_at = token_row.try_get::<Option<chrono::DateTime<chrono::Utc>>, _>("revoked_at")?;
+    if revoked_at.is_some() {
+        return Err(GuardRailError::Unauthorized(
+            "Refresh token already used or revoked".to_string(),
+        ));
+    }
+
+    let expires_at = token_row.try_get::<chrono::DateTime<chrono::Utc>, _>("expires_at")?;
+    if expires_at <= chrono::Utc::now() {
+        return Err(GuardRailError::Unauthorized(
+            "Refresh token expired".to_string(),
+        ));
+    }
+
+    let is_active = token_row.try_get::<bool, _>("is_active")?;
+    if !is_active {
+        return Err(GuardRailError::Unauthorized("User is inactive".to_string()));
+    }
+
+    let user_id = token_row.try_get::<Uuid, _>("user_id")?;
+    let email = token_row.try_get::<String, _>("email")?;
+    let role = token_row.try_get::<String, _>("role")?;
+    let organization_id = token_row.try_get::<Option<Uuid>, _>("organization_id")?;
+
+    let (token, access_expires_at) =
+        generate_access_token(&state.config, user_id, &email, &role, organization_id)?;
+    let new_refresh_token = generate_refresh_token();
+    let new_refresh_token_hash = crypto::sha256_hex(new_refresh_token.as_bytes());
+    let refresh_expires_at =
+        chrono::Utc::now() + chrono::Duration::days(state.config.refresh_token_expiry_days);
+
+    sqlx::query(
+        r#"
+        UPDATE auth_refresh_tokens
+        SET revoked_at = NOW(), replaced_by_token_hash = $2, last_used_at = NOW()
+        WHERE token_hash = $1
+        "#,
+    )
+    .bind(&current_token_hash)
+    .bind(&new_refresh_token_hash)
+    .execute(&mut *tx)
+    .await?;
+
+    sqlx::query(
+        r#"
+        INSERT INTO auth_refresh_tokens (id, user_id, token_hash, expires_at, created_at)
+        VALUES ($1, $2, $3, $4, NOW())
+        "#,
+    )
+    .bind(Uuid::new_v4())
+    .bind(user_id)
+    .bind(&new_refresh_token_hash)
+    .bind(refresh_expires_at)
+    .execute(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
+
+    tracing::info!(
+        event = "auth_attempt",
+        auth_method = "refresh_token",
+        outcome = "success",
+        user_id = %user_id,
+        email_hash = %pii_fingerprint(&email),
+        role = %role
+    );
+
+    Ok(RefreshTokenResponse {
+        token,
+        expires_at: access_expires_at,
+        refresh_token: new_refresh_token,
+        refresh_expires_at,
+    })
+}
+
+async fn logout(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<LogoutRequest>,
+) -> impl IntoResponse {
+    match logout_impl(&state, req).await {
+        Ok(response) => (StatusCode::OK, Json(ApiResponse::success(response))),
+        Err(e) => {
+            let status =
+                StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            (
+                status,
+                Json(ApiResponse::<LogoutResponse>::error(
+                    e.error_code(),
+                    e.to_string(),
+                )),
+            )
+        }
+    }
+}
+
+async fn logout_impl(state: &AppState, req: LogoutRequest) -> Result<LogoutResponse> {
+    if req.refresh_token.trim().is_empty() {
+        return Err(GuardRailError::Validation(
+            "refresh_token is required".to_string(),
+        ));
+    }
+
+    let token_hash = crypto::sha256_hex(req.refresh_token.as_bytes());
+
+    let result = sqlx::query(
+        r#"
+        UPDATE auth_refresh_tokens
+        SET revoked_at = NOW(), last_used_at = NOW()
+        WHERE token_hash = $1 AND revoked_at IS NULL
+        "#,
+    )
+    .bind(token_hash)
+    .execute(&state.db)
+    .await?;
+
+    Ok(LogoutResponse {
+        revoked: result.rows_affected() > 0,
     })
 }
 
@@ -588,7 +907,7 @@ async fn authenticate_jwt(state: &AppState, token: &str) -> Result<Authenticated
         auth_method = "jwt",
         outcome = "success",
         user_id = %user.user_id,
-        email = %user.email,
+        email_hash = %pii_fingerprint(&user.email),
         role = %user.role
     );
 
@@ -655,7 +974,7 @@ async fn authenticate_api_key(state: &AppState, api_key: &str) -> Result<Authent
         outcome = "success",
         api_key_id = %key_record.id,
         user_id = %user.user_id,
-        email = %user.email,
+        email_hash = %pii_fingerprint(&user.email),
         role = %user.role
     );
 
@@ -670,7 +989,28 @@ async fn auth_middleware(
     next: Next,
 ) -> Response {
     match authenticate(&state, &headers).await {
-        Ok(_user) => next.run(request).await,
+        Ok(user) => {
+            let mut request = request;
+            {
+                let headers = request.headers_mut();
+                headers.remove(AUTHENTICATED_USER_ID_HEADER);
+                headers.remove(AUTHENTICATED_USER_ROLE_HEADER);
+                headers.remove(AUTHENTICATED_ORG_ID_HEADER);
+
+                if let Ok(v) = header::HeaderValue::from_str(&user.user_id.to_string()) {
+                    headers.insert(AUTHENTICATED_USER_ID_HEADER, v);
+                }
+                if let Ok(v) = header::HeaderValue::from_str(&user.role) {
+                    headers.insert(AUTHENTICATED_USER_ROLE_HEADER, v);
+                }
+                if let Some(org_id) = user.org_id {
+                    if let Ok(v) = header::HeaderValue::from_str(&org_id.to_string()) {
+                        headers.insert(AUTHENTICATED_ORG_ID_HEADER, v);
+                    }
+                }
+            }
+            next.run(request).await
+        }
         Err(e) => {
             tracing::warn!(
                 event = "auth_attempt",
@@ -731,20 +1071,18 @@ async fn proxy_to_service(
         request = request.header(name, value);
     }
 
+    let actor_context = service_actor_context_from_headers(headers);
     let timestamp = chrono::Utc::now().timestamp();
-    let signature = crypto::sign_service_request(
+    let signature = crypto::sign_service_request_with_context(
         &state.config.service_auth_secret,
         method.as_str(),
         path,
         query,
         timestamp,
         body.as_deref().unwrap_or(""),
+        Some(&actor_context),
     );
     request = request
-        .header(
-            crypto::SERVICE_AUTH_HEADER,
-            state.config.service_auth_secret.as_str(),
-        )
         .header(crypto::SERVICE_TIMESTAMP_HEADER, timestamp.to_string())
         .header(crypto::SERVICE_SIGNATURE_HEADER, signature);
 
@@ -990,7 +1328,9 @@ fn create_router(state: Arc<AppState>) -> Router {
         .route("/health", get(health))
         .route("/health/ready", get(health))
         .route("/health/live", get(live))
-        .route("/api/v1/auth/login", post(login));
+        .route("/api/v1/auth/login", post(login))
+        .route("/api/v1/auth/refresh", post(refresh_token))
+        .route("/api/v1/auth/logout", post(logout));
 
     // Protected routes (auth required)
     let protected_routes = Router::new()
@@ -1067,6 +1407,10 @@ fn is_strict_secret_mode(runtime_env: &str) -> bool {
     !matches!(runtime_env, "dev" | "development" | "local" | "test")
 }
 
+fn is_structured_logging_env(runtime_env: &str) -> bool {
+    matches!(runtime_env, "prod" | "production" | "staging")
+}
+
 fn resolve_jwt_secret(runtime_env: &str) -> anyhow::Result<String> {
     match std::env::var("JWT_SECRET") {
         Ok(secret) if !secret.trim().is_empty() && secret.trim() != DEV_JWT_SECRET_FALLBACK => {
@@ -1109,17 +1453,26 @@ fn resolve_service_auth_secret(runtime_env: &str) -> anyhow::Result<String> {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    // Initialize tracing
-    tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "api_gateway=debug,tower_http=debug".into()),
-        )
-        .with(tracing_subscriber::fmt::layer())
-        .init();
-
     // Load environment variables
     dotenvy::dotenv().ok();
+    let runtime_env = app_runtime_env();
+    if is_structured_logging_env(&runtime_env) {
+        tracing_subscriber::registry()
+            .with(
+                tracing_subscriber::EnvFilter::try_from_default_env()
+                    .unwrap_or_else(|_| "api_gateway=debug,tower_http=debug".into()),
+            )
+            .with(tracing_subscriber::fmt::layer().json())
+            .init();
+    } else {
+        tracing_subscriber::registry()
+            .with(
+                tracing_subscriber::EnvFilter::try_from_default_env()
+                    .unwrap_or_else(|_| "api_gateway=debug,tower_http=debug".into()),
+            )
+            .with(tracing_subscriber::fmt::layer())
+            .init();
+    }
 
     // Database connection
     let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
@@ -1128,10 +1481,10 @@ async fn main() -> anyhow::Result<()> {
         .max_connections(20)
         .connect(&database_url)
         .await?;
+    sqlx::migrate!("../../supabase/migrations").run(&db).await?;
 
     tracing::info!("Connected to database");
 
-    let runtime_env = app_runtime_env();
     let jwt_secret = resolve_jwt_secret(&runtime_env)?;
     let service_auth_secret = resolve_service_auth_secret(&runtime_env)?;
     if is_strict_secret_mode(&runtime_env) {
@@ -1148,7 +1501,12 @@ async fn main() -> anyhow::Result<()> {
         jwt_expiry_hours: std::env::var("JWT_EXPIRY_HOURS")
             .ok()
             .and_then(|s| s.parse().ok())
-            .unwrap_or(24),
+            .unwrap_or(1),
+        refresh_token_expiry_days: std::env::var("REFRESH_TOKEN_EXPIRY_DAYS")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .filter(|days: &i64| *days > 0)
+            .unwrap_or(7),
         identity_service_url: std::env::var("IDENTITY_SERVICE_URL")
             .unwrap_or_else(|_| "http://localhost:3001".to_string()),
         policy_engine_url: std::env::var("POLICY_ENGINE_URL")
@@ -1186,6 +1544,7 @@ async fn main() -> anyhow::Result<()> {
                 ]
             }),
     });
+    let redis_url = std::env::var("REDIS_URL").ok();
 
     // HTTP client for proxying
     let http_client = reqwest::Client::builder()
@@ -1197,7 +1556,11 @@ async fn main() -> anyhow::Result<()> {
         db,
         config: config.clone(),
         http_client,
-        rate_limiter: RateLimiter::new(config.rate_limit_requests, config.rate_limit_window_secs),
+        rate_limiter: RateLimiter::new(
+            config.rate_limit_requests,
+            config.rate_limit_window_secs,
+            redis_url.as_deref(),
+        ),
     });
 
     // Create router
@@ -1207,7 +1570,10 @@ async fn main() -> anyhow::Result<()> {
     let port = std::env::var("PORT")
         .or_else(|_| std::env::var("API_GATEWAY_PORT"))
         .unwrap_or_else(|_| "3000".to_string());
-    let addr = format!("0.0.0.0:{}", port);
+    let bind_host = std::env::var("BIND_HOST")
+        .or_else(|_| std::env::var("API_GATEWAY_BIND_HOST"))
+        .unwrap_or_else(|_| "0.0.0.0".to_string());
+    let addr = format!("{}:{}", bind_host, port);
 
     tracing::info!("API Gateway listening on {}", addr);
 

@@ -163,6 +163,13 @@ pub struct CheckActionRequest {
     pub context: ActionContext,
 }
 
+/// A policy evaluated while computing a decision.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EvaluatedPolicy {
+    pub policy_id: Uuid,
+    pub policy_version: String,
+}
+
 /// Result of a policy check
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PolicyDecision {
@@ -172,6 +179,8 @@ pub struct PolicyDecision {
     pub required_approvers: Vec<String>,
     pub policy_id: Uuid,
     pub policy_version: String,
+    #[serde(default)]
+    pub evaluated_policies: Vec<EvaluatedPolicy>,
     pub evaluated_at: DateTime<Utc>,
 }
 

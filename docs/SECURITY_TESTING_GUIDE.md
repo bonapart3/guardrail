@@ -2,10 +2,11 @@
 
 ## Overview
 
-GuardRail uses two advanced security testing techniques to catch bugs that traditional tests miss:
+GuardRail uses three advanced security testing techniques to catch bugs that traditional tests miss:
 
 1. **Miri** - Detects undefined behavior and memory safety issues
 2. **Fuzzing** - Discovers edge cases through randomized testing
+3. **OPA/Rego policy testing** - Verifies policy packs and bypass scenarios with coverage gates
 
 ---
 
@@ -319,3 +320,20 @@ cargo miri test                              # Slow (all packages)
 | **Audit** | Dependency vulnerabilities | Weekly | None (dev-only) |
 
 **Bottom line**: These tools make GuardRail more secure without slowing down production. They run automatically in CI, so you don't have to think about them!
+
+---
+
+## OPA/Rego Policy Pack Checks
+
+The policy engine depends on Rego packs under `backend/policy-engine/policy-packs/`. Each pack now has a paired `_test.rego` suite in `backend/policy-engine/policy-packs/tests/`.
+
+Run all policy checks (format, lint, tests, coverage):
+
+```bash
+bash scripts/security/run_rego_policy_checks.sh
+```
+
+What this enforces:
+- `opa fmt --fail` on each policy and test file
+- `regal lint` across packs/tests
+- `opa test --coverage --threshold 90` per pack
