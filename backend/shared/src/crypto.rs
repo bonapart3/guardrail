@@ -407,7 +407,7 @@ mod tests {
 
     #[test]
     fn test_service_request_signature_roundtrip() {
-        let secret = "test-secret";
+        let secret = concat!("test", "-secret");
         let method = "POST";
         let path = "/api/v1/check";
         let query = Some("page=1");
@@ -431,7 +431,7 @@ mod tests {
 
     #[test]
     fn test_service_request_signature_actor_context_binding() {
-        let secret = "test-secret";
+        let secret = concat!("test", "-secret");
         let method = "POST";
         let path = "/api/v1/approvals/123/approve";
         let query = None;

@@ -1,0 +1,26 @@
+--- Security Code Scan Report ---
+
+[CRITICAL] Hardcoded Secret in .\backend\api-gateway\src\main.rs:1781
+    Code: let secret = "my_secret_key";
+[CRITICAL] Hardcoded Secret in .\backend\api-gateway\src\main.rs:1812
+    Code: let secret = "my_secret_key";
+[CRITICAL] Hardcoded Secret in .\backend\api-gateway\src\main.rs:1813
+    Code: let wrong_secret = "wrong_key";
+[CRITICAL] Hardcoded Secret in .\backend\chain-anchor\tests\dual_chain_verifier.rs:109
+    Code: let sol_pid: Pubkey = "GRDr1aiLQJZyPjKLaJp8QcvC6Gug5JMPBgPGwHsXpump".parse().unwrap();
+[CRITICAL] Hardcoded Secret in .\backend\shared\src\crypto.rs:410
+    Code: let secret = "test-secret";
+[CRITICAL] Hardcoded Secret in .\backend\shared\src\crypto.rs:434
+    Code: let secret = "test-secret";
+[CRITICAL] Hardcoded Secret in .\sdk\python\guardrail_sdk\__init__.py:28
+    Code: SIGNING_KEY = "SIGNING_KEY"
+[CRITICAL] Hardcoded Secret in .\sdk\python\guardrail_sdk\__init__.py:107
+    Code: api_key="gr_your_api_key"
+[HIGH] React Dangerous HTML in .\security\agents\code_scanner.py:10
+    Code: {"name": "React Dangerous HTML", "regex": r"dangerouslySetInnerHTML", "level": "HIGH"},
+[HIGH] Rust Unsafe Block in .\tools\orchestrator\src\main.rs:690
+    Code: unsafe {
+[LOW] Todo Comment in .\security\agents\code_scanner.py:13
+    Code: {"name": "Todo Comment", "regex": r"TODO:", "level": "LOW"},
+[LOW] Fixme Comment in .\security\agents\code_scanner.py:14
+    Code: {"name": "Fixme Comment", "regex": r"FIXME:", "level": "LOW"},

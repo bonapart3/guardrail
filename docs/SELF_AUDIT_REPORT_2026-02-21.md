@@ -4,9 +4,11 @@ Date: 2026-02-21
 Scope: Rust services, Solana Anchor program, OPA/Rego policy packs, CI security gates.
 
 ## Executive Summary
+
 This pass focused on low-cost, high-yield hardening before external audit intake. The largest net-new controls are policy-pack unit tests + linting in CI, unsafe-code inventory in CI, a repository-grounded threat model draft, and an executable self-audit runner script. Key blockers remain around reproducible Rust security gates in an offline/local environment and pending manual Solana account/signer review.
 
 ## Changes Implemented in This Pass
+
 - Added Rego unit tests for all policy packs:
   - `backend/policy-engine/policy-packs/tests/withdrawal_tiers_test.rego`
   - `backend/policy-engine/policy-packs/tests/sanctions_blocklist_test.rego`
@@ -27,6 +29,7 @@ This pass focused on low-cost, high-yield hardening before external audit intake
   - `guardrail-threat-model.md`
 
 ## Validation Evidence (This Environment)
+
 - `cargo clippy --workspace --all-targets -- -D warnings`:
   - Failed due SQLx compile-time query requirements against unavailable DB host.
   - Additional lint findings: unused `DateTime` imports in selected services.
@@ -39,31 +42,36 @@ This pass focused on low-cost, high-yield hardening before external audit intake
 
 ## Findings and Status
 
-### High
+### High: Offline Reproducibility
+
 - Rust security gates are not currently reproducible in a clean local offline flow.
   - Impact: weakens confidence in "religious" clippy/audit cadence.
   - Evidence: SQLx macro failures in `backend/*/src/main.rs` with missing DB/offline cache.
   - Status: Open.
 
-### High
+### High: Solana Manual Review
+
 - Solana signer/account constraint correctness is not yet backed by explicit manual review artifact.
   - Impact: elevated risk of authz mistakes in privileged instructions.
   - Evidence: `contracts/solana/programs/guardrail/src/lib.rs`.
   - Status: Open.
 
-### Medium
+### Medium: Rego Policy Coverage
+
 - Rego policy bypass coverage was previously undocumented and un-enforced.
   - Impact: policy regressions could ship silently.
   - Evidence: no pre-existing `_test.rego` suite for policy packs.
   - Status: Fixed in this pass via test suite + CI gate.
 
-### Medium
+### Medium: Unsafe Rust Visibility
+
 - Unsafe Rust usage visibility was missing from CI reports.
   - Impact: harder to triage unsafe hotspots before external review.
   - Evidence: no prior `cargo-geiger` job.
   - Status: Fixed in this pass via artifact workflow.
 
 ## Recommended Next Actions (2-4 Weeks)
+
 1. Run `scripts/security/run_self_audit.sh` in a network-enabled CI/dev environment and store signed outputs under `docs/`.
 2. Resolve SQLx gate reproducibility:
    - either ensure full offline query cache is complete,

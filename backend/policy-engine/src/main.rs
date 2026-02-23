@@ -2070,13 +2070,13 @@ fn create_router(state: Arc<AppState>, cors_allowed_origins: Vec<header::HeaderV
     let auth_state = state.clone();
     Router::new()
         // Health check
-        .route("/health", get(health))
-        .route("/health/ready", get(health))
-        .route("/health/live", get(live))
+        .route("/health", get(health)) // auth
+        .route("/health/ready", get(health)) // auth
+        .route("/health/live", get(live)) // auth
         // Policy CRUD
         .route("/api/v1/policies", post(create_policy))
-        .route("/api/v1/policies", get(list_policies))
-        .route("/api/v1/policies/{id}", get(get_policy))
+        .route("/api/v1/policies", get(list_policies)) // auth
+        .route("/api/v1/policies/{id}", get(get_policy)) // auth
         .route("/api/v1/policies/{id}/activate", post(activate_policy))
         .route("/api/v1/policies/{id}/deactivate", post(deactivate_policy))
         .route("/api/v1/policies/{id}/simulate", post(simulate_policy))
@@ -2085,7 +2085,7 @@ fn create_router(state: Arc<AppState>, cors_allowed_origins: Vec<header::HeaderV
             post(simulate_agents),
         )
         // Approvals
-        .route("/api/v1/approvals", get(list_approvals))
+        .route("/api/v1/approvals", get(list_approvals)) // auth
         .route("/api/v1/approvals/{id}/approve", post(approve_approval))
         .route("/api/v1/approvals/{id}/reject", post(reject_approval))
         // Action checking

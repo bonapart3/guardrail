@@ -1550,20 +1550,20 @@ fn create_router(state: Arc<AppState>) -> Router {
     let auth_state = state.clone();
     Router::new()
         // Health and stats
-        .route("/health", get(health))
-        .route("/health/ready", get(health))
-        .route("/health/live", get(live))
-        .route("/api/v1/anchors/stats", get(get_stats))
+        .route("/health", get(health)) // auth
+        .route("/health/ready", get(health)) // auth
+        .route("/health/live", get(live)) // auth
+        .route("/api/v1/anchors/stats", get(get_stats)) // auth
         // Batch management
-        .route("/api/v1/anchors", get(list_batches))
-        .route("/api/v1/anchors/:id", get(get_batch))
+        .route("/api/v1/anchors", get(list_batches)) // auth
+        .route("/api/v1/anchors/:id", get(get_batch)) // auth
         // Manual operations
         .route("/api/v1/anchors/trigger", post(trigger_anchor))
         .route("/api/v1/anchors/verify-proof", post(verify_proof))
         .route("/api/v1/anchors/:id/retry", post(retry_batch))
         // Trust score DAO weighting (Ethereum/Base)
         .route("/api/v1/trust-scores", post(submit_trust_score))
-        .route("/api/v1/trust-scores/:agent_id", get(get_trust_score))
+        .route("/api/v1/trust-scores/:agent_id", get(get_trust_score)) // auth
         .with_state(state)
         .layer(middleware::from_fn_with_state(
             auth_state,

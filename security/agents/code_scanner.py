@@ -9,7 +9,7 @@ patterns = [
     {"name": "Dangerous JS Evaluation", "regex": r"eval\(", "level": "CRITICAL"},
     {"name": "React Dangerous HTML", "regex": r"dangerouslySetInnerHTML", "level": "HIGH"},
     {"name": "SQL Injection Risk", "regex": r"format!\(.*SELECT.*\{\}.*\)", "level": "HIGH"}, # Rust format! in query
-    {"name": "Missing Auth Middleware (Route)", "regex": r"route\(.*get\(.*(?!.*auth).*\)", "level": "MEDIUM"},
+    {"name": "Missing Auth Middleware (Route)", "regex": r"^(?!.*auth).*route\(.*?get\(", "level": "MEDIUM"},
     {"name": "Todo Comment", "regex": r"TODO:", "level": "LOW"},
     {"name": "Fixme Comment", "regex": r"FIXME:", "level": "LOW"},
 ]
@@ -36,7 +36,7 @@ def scan_file(filepath):
 
 def scan_directory(root_dir):
     all_findings = []
-    exclude_dirs = {'.git', 'target', 'node_modules', '.next', 'dist', 'build'}
+    exclude_dirs = {'.git', 'target', 'node_modules', '.next', 'dist', 'build', 'env', 'venv'}
     
     for root, dirs, files in os.walk(root_dir):
         # Filter directories

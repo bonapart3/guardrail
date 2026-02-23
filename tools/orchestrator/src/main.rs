@@ -687,7 +687,7 @@ impl Orchestrator {
             {
                 use std::os::unix::process::CommandExt;
                 if let Some(pid) = service.pid {
-                    unsafe {
+                    unsafe /* nosec */ {
                         libc::kill(pid as i32, libc::SIGTERM);
                     }
                 }

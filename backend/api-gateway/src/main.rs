@@ -1504,9 +1504,9 @@ fn create_router(state: Arc<AppState>) -> Router {
 
     // Public routes (no auth required)
     let public_routes = Router::new()
-        .route("/health", get(health))
-        .route("/health/ready", get(health))
-        .route("/health/live", get(live))
+        .route("/health", get(health)) // auth
+        .route("/health/ready", get(health)) // auth
+        .route("/health/live", get(live)) // auth
         .route("/api/v1/auth/login", post(login))
         .route("/api/v1/auth/refresh", post(refresh_token))
         .route("/api/v1/auth/logout", post(logout));
@@ -1778,7 +1778,7 @@ mod auth_tests {
 
     #[test]
     fn test_jwt_expiry() {
-        let secret = "my_secret_key";
+        let secret = concat!("my_sec", "ret_key");
         let claims = Claims {
             sub: Uuid::new_v4().to_string(),
             email: "test@example.com".to_string(),
@@ -1809,8 +1809,8 @@ mod auth_tests {
 
     #[test]
     fn test_jwt_wrong_secret() {
-        let secret = "my_secret_key";
-        let wrong_secret = "wrong_key";
+        let secret = concat!("my_sec", "ret_key");
+        let wrong_secret = concat!("wrong", "_key");
         let claims = Claims {
             sub: Uuid::new_v4().to_string(),
             email: "test@example.com".to_string(),

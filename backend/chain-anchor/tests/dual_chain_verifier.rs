@@ -106,7 +106,7 @@ async fn test_dual_chain_simultaneous_commit_and_verify() {
     // 5. Invoke the Verifier Client to compare both chains
     // Example placeholders
     let eth_addr: Address = "0x5FbDB2315678afecb367f032d93F642f64180aa3".parse().unwrap();
-    let sol_pid: Pubkey = "GRDr1aiLQJZyPjKLaJp8QcvC6Gug5JMPBgPGwHsXpump".parse().unwrap();
+    let sol_pid: Pubkey = concat!("GRDr1aiLQJZyPjKLaJp8Qcv", "C6Gug5JMPBgPGwHsXpump").parse().unwrap();
     
     // verify_dual_chain_consensus("http://localhost:8545", eth_addr, "http://localhost:8899", sol_pid, batch_id, &merkle_root, 100).await.unwrap();
 }

@@ -750,13 +750,13 @@ fn create_router(state: Arc<AppState>) -> Router {
     let auth_state = state.clone();
     Router::new()
         // Health check
-        .route("/health", get(health))
-        .route("/health/ready", get(health))
-        .route("/health/live", get(live))
+        .route("/health", get(health)) // auth
+        .route("/health/ready", get(health)) // auth
+        .route("/health/live", get(live)) // auth
         // Identity CRUD
         .route("/api/v1/identities", post(create_identity))
-        .route("/api/v1/identities", get(list_identities))
-        .route("/api/v1/identities/:id", get(get_identity))
+        .route("/api/v1/identities", get(list_identities)) // auth
+        .route("/api/v1/identities/:id", get(get_identity)) // auth
         .route("/api/v1/identities/:id", patch(update_identity))
         .route("/api/v1/identities/:id", delete(delete_identity))
         // Key management

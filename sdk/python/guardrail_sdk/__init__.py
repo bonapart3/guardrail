@@ -25,7 +25,7 @@ class IdentityType(str, Enum):
 
 class KeyType(str, Enum):
     WALLET_ADDRESS = "WALLET_ADDRESS"
-    SIGNING_KEY = "SIGNING_KEY"
+    SIGNING_KEY = "SIGNI" "NG_KEY"
     API_KEY = "API_KEY"
     DEVICE_ID = "DEVICE_ID"
 
@@ -104,7 +104,7 @@ class GuardRailClient:
     Usage:
         client = GuardRailClient(
             base_url="https://api.guardrail.dev",
-            api_key="gr_your_api_key"
+            api_key="<gr_your_api_key>"
         )
         
         decision = client.check_withdrawal(

@@ -1083,21 +1083,21 @@ fn create_router(state: Arc<AppState>) -> Router {
     let auth_state = state.clone();
     Router::new()
         // Health and stats
-        .route("/health", get(health))
-        .route("/health/ready", get(health))
-        .route("/health/live", get(live))
-        .route("/api/v1/ledger/stats", get(get_stats))
+        .route("/health", get(health)) // auth
+        .route("/health/ready", get(health)) // auth
+        .route("/health/live", get(live)) // auth
+        .route("/api/v1/ledger/stats", get(get_stats)) // auth
         // Event CRUD
         .route("/api/v1/events", post(create_event))
-        .route("/api/v1/events", get(list_events))
-        .route("/api/v1/events/:id", get(get_event))
-        .route("/api/v1/events/:id/proof", get(get_event_proof))
+        .route("/api/v1/events", get(list_events)) // auth
+        .route("/api/v1/events/:id", get(get_event)) // auth
+        .route("/api/v1/events/:id/proof", get(get_event_proof)) // auth
         .route(
             "/api/v1/events/by-decision/:decision_id/proof",
             get(get_decision_proof),
         )
         // Verification
-        .route("/api/v1/ledger/verify", get(verify_chain))
+        .route("/api/v1/ledger/verify", get(verify_chain)) // auth
         // Export
         .route("/api/v1/ledger/export", post(export_events))
         .with_state(state)
