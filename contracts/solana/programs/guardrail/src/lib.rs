@@ -41,21 +41,11 @@ pub mod guardrail_anchor {
             .last_nonce
             .checked_add(1)
             .ok_or(GuardRailError::ArithmeticOverflow)?;
-        store_batch_internal(ctx, batch_id, merkle_root, event_count, nonce)
+        store_batch_shared(ctx, batch_id, merkle_root, event_count, nonce)
     }
 
     /// Replay-safe batch anchor with explicit monotonic nonce.
     pub fn store_batch_v2(
-        ctx: Context<StoreBatch>,
-        batch_id: [u8; 16],
-        merkle_root: [u8; 32],
-        event_count: u32,
-        nonce: u64,
-    ) -> Result<()> {
-        store_batch_internal(ctx, batch_id, merkle_root, event_count, nonce)
-    }
-
-    pub fn store_batch_internal(
         ctx: Context<StoreBatch>,
         batch_id: [u8; 16],
         merkle_root: [u8; 32],
