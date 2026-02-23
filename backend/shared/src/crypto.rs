@@ -118,6 +118,7 @@ pub fn verify_service_request_signature(
 }
 
 /// Verify HMAC-SHA256 signature for internal service requests with an authenticated context.
+#[allow(clippy::too_many_arguments)]
 pub fn verify_service_request_signature_with_context(
     secret: &str,
     method: &str,

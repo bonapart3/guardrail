@@ -1238,3 +1238,76 @@ fn resolve_service_auth_secret(runtime_env: &str) -> anyhow::Result<String> {
         _ => Ok(DEV_SERVICE_AUTH_SECRET_FALLBACK.to_string()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use uuid::Uuid;
+    use serde_json::json;
+    use chrono::Utc;
+
+    #[test]
+    fn test_hash_chain_validity() {
+        let mut events = Vec::new();
+        let actor_id = Uuid::new_v4();
+
+        // 1st event
+        let event1_time = Utc::now();
+        let event1_previous = "0".repeat(64);
+        let event1_hash = compute_event_hash(
+            1,
+            &EventType::SystemEvent,
+            &actor_id,
+            &json!({"amount": 100}),
+            &event1_previous,
+            &event1_time,
+        );
+
+        events.push(MovementEvent {
+            id: Uuid::new_v4(),
+            sequence_number: 1,
+            event_type: EventType::SystemEvent,
+            actor_id,
+            policy_decision_id: None,
+            payload: json!({"amount": 100}),
+            previous_hash: event1_previous,
+            event_hash: event1_hash,
+            anchor_batch_id: None,
+            created_at: event1_time,
+        });
+
+        // 2nd event
+        let event2_time = Utc::now();
+        let event2_previous = events[0].event_hash.clone();
+        let event2_hash = compute_event_hash(
+            2,
+            &EventType::SystemEvent,
+            &actor_id,
+            &json!({"amount": 50}),
+            &event2_previous,
+            &event2_time,
+        );
+
+        events.push(MovementEvent {
+            id: Uuid::new_v4(),
+            sequence_number: 2,
+            event_type: EventType::SystemEvent,
+            actor_id,
+            policy_decision_id: None,
+            payload: json!({"amount": 50}),
+            previous_hash: event2_previous,
+            event_hash: event2_hash,
+            anchor_batch_id: None,
+            created_at: event2_time,
+        });
+
+        // Verify valid chain
+        assert!(verify_hash_chain(&events), "Hash chain should be valid");
+
+        // Tamper with the chain
+        let mut tampered_events = events.clone();
+        tampered_events[1].payload = json!({"amount": 10000}); // malicious change
+        assert!(!verify_hash_chain(&tampered_events), "Tampered hash chain should be invalid");
+    }
+}
+

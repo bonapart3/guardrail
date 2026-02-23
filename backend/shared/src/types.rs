@@ -212,6 +212,14 @@ pub struct MovementEvent {
     pub created_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CreateEventRequest {
+    pub event_type: EventType,
+    pub actor_id: Uuid,
+    pub policy_decision_id: Option<Uuid>,
+    pub payload: serde_json::Value,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
 #[sqlx(type_name = "event_type", rename_all = "SCREAMING_SNAKE_CASE")]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -230,6 +238,7 @@ pub enum EventType {
     PolicyUpdated,
     AnchorBatchCreated,
     SystemEvent,
+    SessionRevoked,
 }
 
 // ============================================================================

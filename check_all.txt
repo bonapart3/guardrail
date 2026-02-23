@@ -1,0 +1,260 @@
+   Compiling proc-macro2 v1.0.106
+   Compiling generic-array v0.14.9
+    Checking subtle v2.6.1
+   Compiling toml_parser v1.0.9+spec-1.1.0
+   Compiling cc v1.2.56
+    Checking serde_json v1.0.149
+   Compiling curve25519-dalek v4.1.3
+    Checking windows-sys v0.61.2
+    Checking byteorder v1.5.0
+   Compiling quote v1.0.44
+   Compiling toml_edit v0.23.10+spec-1.0.0
+   Compiling syn v2.0.117
+   Compiling syn v1.0.109
+    Checking bitflags v2.11.0
+   Compiling proc-macro-crate v3.4.0
+    Checking futures-task v0.3.32
+   Compiling ring v0.17.14
+   Compiling libc v0.2.182
+    Checking rand v0.7.3
+    Checking signature v1.6.4
+   Compiling winapi v0.3.9
+    Checking ed25519 v1.5.3
+   Compiling const_format_proc_macros v0.2.34
+   Compiling num-traits v0.2.19
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.6
+   Compiling borsh-derive-internal v0.10.4
+   Compiling borsh-schema-derive-internal v0.10.4
+   Compiling synstructure v0.13.2
+    Checking mio v1.1.1
+   Compiling digest v0.10.7
+   Compiling blake3 v1.8.3
+   Compiling digest v0.9.0
+    Checking unicode-ident v1.0.24
+   Compiling libsecp256k1-core v0.2.2
+    Checking compression-codecs v0.4.37
+   Compiling vcpkg v0.2.15
+   Compiling hmac v0.12.1
+   Compiling wasm-bindgen-shared v0.2.111
+   Compiling serde_derive v1.0.228
+   Compiling zeroize_derive v1.4.3
+   Compiling borsh-derive v1.6.0
+   Compiling bytemuck_derive v1.10.2
+   Compiling curve25519-dalek-derive v0.1.1
+   Compiling zerofrom-derive v0.1.6
+    Checking zeroize v1.8.2
+   Compiling yoke-derive v0.8.1
+   Compiling displaydoc v0.2.5
+    Checking bytemuck v1.25.0
+   Compiling zerovec-derive v0.11.2
+   Compiling tracing-attributes v0.1.31
+    Checking borsh v1.6.0
+   Compiling tokio-macros v2.6.0
+    Checking zerofrom v0.1.6
+    Checking sha2 v0.10.9
+    Checking serde v1.0.228
+    Checking yoke v0.8.1
+   Compiling futures-macro v0.3.32
+   Compiling thiserror-impl v2.0.18
+    Checking zerovec v0.11.5
+    Checking ahash v0.8.12
+    Checking solana-hash v2.3.0
+   Compiling toml v0.5.11
+    Checking hashbrown v0.13.2
+    Checking solana-sha256-hasher v2.3.0
+    Checking bytes v1.11.1
+    Checking smallvec v1.15.1
+    Checking bincode v1.3.3
+    Checking tracing v0.1.44
+    Checking futures-util v0.3.32
+    Checking parking_lot_core v0.9.12
+    Checking tinystr v0.8.2
+   Compiling proc-macro-crate v0.1.5
+    Checking potential_utf v0.1.4
+    Checking parking_lot v0.12.5
+    Checking zerotrie v0.2.3
+    Checking icu_locale_core v2.1.1
+    Checking icu_collections v2.1.1
+    Checking tokio v1.49.0
+    Checking thiserror v2.0.18
+   Compiling thiserror-impl v1.0.69
+   Compiling solana-sdk-macro v2.2.1
+   Compiling borsh-derive v0.10.4
+    Checking block-buffer v0.9.0
+   Compiling rustls v0.23.36
+    Checking sha2 v0.9.9
+    Checking icu_provider v2.1.1
+    Checking sha3 v0.10.8
+    Checking rustls-pki-types v1.14.0
+    Checking borsh v0.10.4
+    Checking icu_properties v2.1.2
+    Checking icu_normalizer v2.1.1
+    Checking curve25519-dalek v3.2.0
+    Checking rustls-webpki v0.103.9
+    Checking serde-big-array v0.5.1
+    Checking http v1.4.0
+    Checking thiserror v1.0.69
+    Checking either v1.15.0
+    Checking solana-pubkey v2.4.0
+    Checking ed25519-dalek v1.0.1
+    Checking idna_adapter v1.2.1
+   Compiling parity-scale-codec-derive v3.7.5
+    Checking solana-signature v2.3.0
+    Checking solana-instruction v2.3.3
+    Checking solana-sdk-ids v2.2.1
+    Checking idna v1.1.0
+   Compiling impl-trait-for-tuples v0.2.3
+    Checking http-body v1.0.1
+    Checking solana-sysvar-id v2.2.1
+    Checking solana-system-interface v1.0.0
+    Checking solana-transaction-error v2.2.1
+    Checking url v2.5.8
+    Checking solana-epoch-schedule v2.2.1
+    Checking solana-program-error v2.2.2
+    Checking serde_urlencoded v0.7.1
+   Compiling rlp-derive v0.1.0
+    Checking tokio-util v0.7.18
+    Checking webpki-roots v1.0.6
+    Checking bv v0.11.1
+   Compiling derive_more-impl v1.0.0
+    Checking solana-account-info v2.3.0
+    Checking solana-clock v2.2.3
+    Checking solana-signer v2.2.1
+    Checking solana-short-vec v2.2.1
+   Compiling scale-info-derive v2.11.6
+    Checking hyper v1.8.1
+    Checking solana-slot-hashes v2.2.1
+    Checking http-body-util v0.1.3
+    Checking solana-serialize-utils v2.2.1
+    Checking solana-bincode v2.2.1
+    Checking solana-fee-calculator v2.2.1
+    Checking chrono v0.4.43
+    Checking solana-cpi v2.2.1
+    Checking solana-message v2.4.0
+    Checking tower v0.5.3
+    Checking solana-rent v2.2.1
+    Checking solana-stake-interface v1.2.1
+    Checking hyper-util v0.1.20
+    Checking solana-instructions-sysvar v2.2.2
+    Checking solana-slot-history v2.2.1
+    Checking solana-program-entrypoint v2.3.0
+    Checking async-compression v0.4.40
+    Checking solana-last-restart-slot v2.2.1
+    Checking solana-epoch-rewards v2.2.1
+    Checking pbkdf2 v0.11.0
+    Checking crypto-mac v0.8.0
+   Compiling libsecp256k1-gen-ecmult v0.2.1
+   Compiling libsecp256k1-gen-genmult v0.2.1
+   Compiling openssl-sys v0.9.111
+    Checking hmac v0.8.1
+    Checking solana-feature-set v2.2.5
+    Checking solana-sysvar v2.3.0
+   Compiling libsecp256k1 v0.6.0
+    Checking tower-http v0.6.8
+    Checking bs58 v0.5.1
+   Compiling async-trait v0.1.89
+    Checking hmac-drbg v0.3.0
+    Checking http v0.2.12
+    Checking solana-account v2.2.1
+    Checking rustls-webpki v0.101.7
+    Checking der v0.7.10
+    Checking solana-precompile-error v2.2.2
+warning: openssl-sys@0.9.111: Could not find directory of OpenSSL installation, and this `-sys` crate cannot proceed without this knowledge. If OpenSSL is installed and this crate had trouble finding it,  you can set the `OPENSSL_DIR` environment variable for the compilation process. See stderr section below for further information.
+error: failed to run custom build command for `openssl-sys v0.9.111`
+note: To improve backtraces for build dependencies, set the CARGO_PROFILE_DEV_BUILD_OVERRIDE_DEBUG=true environment variable to enable debug information generation.
+
+Caused by:
+  process didn't exit successfully: `C:\Users\tyler\Desktop\guardrail\target\debug\build\openssl-sys-fead1f7bc3e3113e\build-script-main` (exit code: 101)
+  --- stdout
+  cargo:rustc-check-cfg=cfg(osslconf, values("OPENSSL_NO_OCB", "OPENSSL_NO_SM4", "OPENSSL_NO_SEED", "OPENSSL_NO_CHACHA", "OPENSSL_NO_CAST", "OPENSSL_NO_IDEA", "OPENSSL_NO_CAMELLIA", "OPENSSL_NO_RC4", "OPENSSL_NO_BF", "OPENSSL_NO_PSK", "OPENSSL_NO_DEPRECATED_3_0", "OPENSSL_NO_SCRYPT", "OPENSSL_NO_SM3", "OPENSSL_NO_RMD160", "OPENSSL_NO_EC2M", "OPENSSL_NO_OCSP", "OPENSSL_NO_CMS", "OPENSSL_NO_COMP", "OPENSSL_NO_SOCK", "OPENSSL_NO_STDIO", "OPENSSL_NO_EC", "OPENSSL_NO_SSL3_METHOD", "OPENSSL_NO_KRB5", "OPENSSL_NO_TLSEXT", "OPENSSL_NO_SRP", "OPENSSL_NO_SRTP", "OPENSSL_NO_RFC3779", "OPENSSL_NO_SHA", "OPENSSL_NO_NEXTPROTONEG", "OPENSSL_NO_ENGINE", "OPENSSL_NO_BUF_FREELISTS", "OPENSSL_NO_RC2"))
+  cargo:rustc-check-cfg=cfg(openssl)
+  cargo:rustc-check-cfg=cfg(libressl)
+  cargo:rustc-check-cfg=cfg(boringssl)
+  cargo:rustc-check-cfg=cfg(awslc)
+  cargo:rustc-check-cfg=cfg(libressl250)
+  cargo:rustc-check-cfg=cfg(libressl251)
+  cargo:rustc-check-cfg=cfg(libressl252)
+  cargo:rustc-check-cfg=cfg(libressl261)
+  cargo:rustc-check-cfg=cfg(libressl270)
+  cargo:rustc-check-cfg=cfg(libressl271)
+  cargo:rustc-check-cfg=cfg(libressl273)
+  cargo:rustc-check-cfg=cfg(libressl280)
+  cargo:rustc-check-cfg=cfg(libressl281)
+  cargo:rustc-check-cfg=cfg(libressl291)
+  cargo:rustc-check-cfg=cfg(libressl310)
+  cargo:rustc-check-cfg=cfg(libressl321)
+  cargo:rustc-check-cfg=cfg(libressl332)
+  cargo:rustc-check-cfg=cfg(libressl340)
+  cargo:rustc-check-cfg=cfg(libressl350)
+  cargo:rustc-check-cfg=cfg(libressl360)
+  cargo:rustc-check-cfg=cfg(libressl361)
+  cargo:rustc-check-cfg=cfg(libressl370)
+  cargo:rustc-check-cfg=cfg(libressl380)
+  cargo:rustc-check-cfg=cfg(libressl381)
+  cargo:rustc-check-cfg=cfg(libressl382)
+  cargo:rustc-check-cfg=cfg(libressl390)
+  cargo:rustc-check-cfg=cfg(libressl400)
+  cargo:rustc-check-cfg=cfg(libressl410)
+  cargo:rustc-check-cfg=cfg(libressl420)
+  cargo:rustc-check-cfg=cfg(ossl101)
+  cargo:rustc-check-cfg=cfg(ossl102)
+  cargo:rustc-check-cfg=cfg(ossl102f)
+  cargo:rustc-check-cfg=cfg(ossl102h)
+  cargo:rustc-check-cfg=cfg(ossl110)
+  cargo:rustc-check-cfg=cfg(ossl110f)
+  cargo:rustc-check-cfg=cfg(ossl110g)
+  cargo:rustc-check-cfg=cfg(ossl110h)
+  cargo:rustc-check-cfg=cfg(ossl111)
+  cargo:rustc-check-cfg=cfg(ossl111b)
+  cargo:rustc-check-cfg=cfg(ossl111c)
+  cargo:rustc-check-cfg=cfg(ossl111d)
+  cargo:rustc-check-cfg=cfg(ossl300)
+  cargo:rustc-check-cfg=cfg(ossl310)
+  cargo:rustc-check-cfg=cfg(ossl320)
+  cargo:rustc-check-cfg=cfg(ossl330)
+  cargo:rustc-check-cfg=cfg(ossl340)
+  cargo:rerun-if-env-changed=X86_64_PC_WINDOWS_MSVC_OPENSSL_LIB_DIR
+  X86_64_PC_WINDOWS_MSVC_OPENSSL_LIB_DIR unset
+  cargo:rerun-if-env-changed=OPENSSL_LIB_DIR
+  OPENSSL_LIB_DIR unset
+  cargo:rerun-if-env-changed=X86_64_PC_WINDOWS_MSVC_OPENSSL_INCLUDE_DIR
+  X86_64_PC_WINDOWS_MSVC_OPENSSL_INCLUDE_DIR unset
+  cargo:rerun-if-env-changed=OPENSSL_INCLUDE_DIR
+  OPENSSL_INCLUDE_DIR unset
+  cargo:rerun-if-env-changed=X86_64_PC_WINDOWS_MSVC_OPENSSL_DIR
+  X86_64_PC_WINDOWS_MSVC_OPENSSL_DIR unset
+  cargo:rerun-if-env-changed=OPENSSL_DIR
+  OPENSSL_DIR unset
+  note: vcpkg did not find openssl: Could not find Vcpkg tree: No vcpkg installation found. Set the VCPKG_ROOT environment variable or run 'vcpkg integrate install'
+  cargo:warning=Could not find directory of OpenSSL installation, and this `-sys` crate cannot proceed without this knowledge. If OpenSSL is installed and this crate had trouble finding it,  you can set the `OPENSSL_DIR` environment variable for the compilation process. See stderr section below for further information.
+
+  --- stderr
+
+
+  Could not find directory of OpenSSL installation, and this `-sys` crate cannot
+  proceed without this knowledge. If OpenSSL is installed and this crate had
+  trouble finding it,  you can set the `OPENSSL_DIR` environment variable for the
+  compilation process.
+
+  Make sure you also have the development packages of openssl installed.
+  For example, `libssl-dev` on Ubuntu or `openssl-devel` on Fedora.
+
+  If you're in a situation where you think the directory *should* be found
+  automatically, please open a bug at https://github.com/rust-openssl/rust-openssl
+  and include information about your system as well as this message.
+
+  $HOST = x86_64-pc-windows-msvc
+  $TARGET = x86_64-pc-windows-msvc
+  openssl-sys = 0.9.111
+
+
+  It looks like you're compiling for MSVC but we couldn't detect an OpenSSL
+  installation. If there isn't one installed then you can try the rust-openssl
+  README for more information about how to download precompiled binaries of
+  OpenSSL:
+
+  https://github.com/rust-openssl/rust-openssl#windows
+
+
+warning: build failed, waiting for other jobs to finish...

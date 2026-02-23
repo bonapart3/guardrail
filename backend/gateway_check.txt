@@ -1,0 +1,47 @@
+    Checking api-gateway v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\api-gateway)
+error: `SQLX_OFFLINE=true` but there is no cached data for this query, run `cargo sqlx prepare` to update the query cache or unset `SQLX_OFFLINE`
+   --> api-gateway\src\main.rs:476:22
+    |
+476 |       let user = match sqlx::query!(
+    |  ______________________^
+477 | |         r#"
+478 | |         SELECT id, email, password_hash, role, organization_id, token_version
+479 | |         FROM users
+...   |
+482 | |         req.email,
+483 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: `SQLX_OFFLINE=true` but there is no cached data for this query, run `cargo sqlx prepare` to update the query cache or unset `SQLX_OFFLINE`
+   --> api-gateway\src\main.rs:894:5
+    |
+894 | /     sqlx::query!(
+895 | |         "UPDATE users SET token_version = token_version + 1 WHERE id = $1",
+896 | |         user_id
+897 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: `SQLX_OFFLINE=true` but there is no cached data for this query, run `cargo sqlx prepare` to update the query cache or unset `SQLX_OFFLINE`
+   --> api-gateway\src\main.rs:910:5
+    |
+910 | /     sqlx::query!(
+911 | |         "UPDATE auth_refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL",
+912 | |         user_id
+913 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: `SQLX_OFFLINE=true` but there is no cached data for this query, run `cargo sqlx prepare` to update the query cache or unset `SQLX_OFFLINE`
+    --> api-gateway\src\main.rs:1028:24
+     |
+1028 |     let version: i32 = sqlx::query_scalar!("SELECT token_version FROM users WHERE id = $1", user_id)
+     |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_scalar` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: could not compile `api-gateway` (bin "api-gateway") due to 4 previous errors

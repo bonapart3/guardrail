@@ -2,6 +2,7 @@
 name = "chain-anchor"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [features]
 default = []
@@ -21,13 +22,12 @@ anyhow = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 tower-http = { version = "0.6", features = ["cors", "trace"] }
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "native-tls-vendored"] }
 ethers = "2.0"
 dotenvy = "0.15"
 hex = "0.4"
-solana-client = "3.1"
-solana-commitment-config = "3.1"
-solana-sdk = "3.0"
+solana-client = { workspace = true }
+solana-sdk = { workspace = true }
 sha2 = { workspace = true }
 mpl-bubblegum = { workspace = true, optional = true }
 spl-account-compression = { workspace = true, optional = true }

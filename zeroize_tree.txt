@@ -1,0 +1,724 @@
+zeroize v1.8.2
+├── ark-ec v0.4.2
+│   ├── ark-bn254 v0.4.0
+│   │   └── solana-bn254 v2.2.2
+│   │       └── solana-sdk v2.3.1
+│   │           └── chain-anchor v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\chain-anchor)
+│   └── solana-bn254 v2.2.2 (*)
+├── ark-ff v0.4.2
+│   ├── ark-bn254 v0.4.0 (*)
+│   ├── ark-ec v0.4.2 (*)
+│   ├── ark-poly v0.4.2
+│   │   └── ark-ec v0.4.2 (*)
+│   └── solana-bn254 v2.2.2 (*)
+├── crypto-bigint v0.5.5
+│   └── elliptic-curve v0.13.8
+│       ├── ecdsa v0.16.9
+│       │   └── k256 v0.13.4
+│       │       ├── coins-bip32 v0.8.7
+│       │       │   ├── coins-bip39 v0.8.7
+│       │       │   │   └── ethers-signers v2.0.14
+│       │       │   │       ├── ethers v2.0.14
+│       │       │   │       │   └── chain-anchor v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\chain-anchor)
+│       │       │   │       └── ethers-middleware v2.0.14
+│       │       │   │           └── ethers v2.0.14 (*)
+│       │       │   └── ethers-signers v2.0.14 (*)
+│       │       ├── enr v0.10.0
+│       │       │   └── ethers-providers v2.0.14
+│       │       │       ├── ethers v2.0.14 (*)
+│       │       │       ├── ethers-contract v2.0.14
+│       │       │       │   ├── ethers v2.0.14 (*)
+│       │       │       │   └── ethers-middleware v2.0.14 (*)
+│       │       │       └── ethers-middleware v2.0.14 (*)
+│       │       └── ethers-core v2.0.14
+│       │           ├── ethers v2.0.14 (*)
+│       │           ├── ethers-addressbook v2.0.14
+│       │           │   └── ethers v2.0.14 (*)
+│       │           ├── ethers-contract v2.0.14 (*)
+│       │           ├── ethers-contract-abigen v2.0.14
+│       │           │   └── ethers-contract-derive v2.0.14 (proc-macro)
+│       │           │       └── ethers-contract v2.0.14 (*)
+│       │           ├── ethers-contract-abigen v2.0.14
+│       │           │   └── ethers-contract v2.0.14 (*)
+│       │           ├── ethers-contract-derive v2.0.14 (proc-macro) (*)
+│       │           ├── ethers-etherscan v2.0.14
+│       │           │   ├── ethers v2.0.14 (*)
+│       │           │   └── ethers-middleware v2.0.14 (*)
+│       │           ├── ethers-middleware v2.0.14 (*)
+│       │           ├── ethers-providers v2.0.14 (*)
+│       │           └── ethers-signers v2.0.14 (*)
+│       ├── ethers-core v2.0.14 (*)
+│       ├── ethers-signers v2.0.14 (*)
+│       └── k256 v0.13.4 (*)
+├── curve25519-dalek v3.2.0
+│   └── ed25519-dalek v1.0.1
+│       ├── ed25519-dalek-bip32 v0.2.0
+│       │   └── solana-keypair v2.2.3
+│       │       ├── solana-client v2.3.13
+│       │       │   └── chain-anchor v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\chain-anchor)
+│       │       ├── solana-client-traits v2.2.1
+│       │       │   ├── solana-client v2.3.13 (*)
+│       │       │   ├── solana-sdk v2.3.1 (*)
+│       │       │   ├── solana-thin-client v2.3.13
+│       │       │   │   └── solana-client v2.3.13 (*)
+│       │       │   └── solana-tpu-client v2.3.13
+│       │       │       └── solana-client v2.3.13 (*)
+│       │       ├── solana-connection-cache v2.3.13
+│       │       │   ├── solana-client v2.3.13 (*)
+│       │       │   ├── solana-quic-client v2.3.13
+│       │       │   │   └── solana-client v2.3.13 (*)
+│       │       │   ├── solana-thin-client v2.3.13 (*)
+│       │       │   ├── solana-tpu-client v2.3.13 (*)
+│       │       │   └── solana-udp-client v2.3.13
+│       │       │       └── solana-client v2.3.13 (*)
+│       │       ├── solana-genesis-config v2.3.0
+│       │       │   ├── solana-rent-collector v2.3.0
+│       │       │   │   └── solana-sdk v2.3.1 (*)
+│       │       │   └── solana-sdk v2.3.1 (*)
+│       │       ├── solana-quic-client v2.3.13 (*)
+│       │       ├── solana-quic-definitions v2.3.1
+│       │       │   ├── solana-client v2.3.13 (*)
+│       │       │   ├── solana-quic-client v2.3.13 (*)
+│       │       │   ├── solana-sdk v2.3.1 (*)
+│       │       │   ├── solana-streamer v2.3.13
+│       │       │   │   ├── solana-client v2.3.13 (*)
+│       │       │   │   ├── solana-quic-client v2.3.13 (*)
+│       │       │   │   └── solana-udp-client v2.3.13 (*)
+│       │       │   └── solana-tpu-client v2.3.13 (*)
+│       │       ├── solana-sdk v2.3.1 (*)
+│       │       ├── solana-streamer v2.3.13 (*)
+│       │       ├── solana-system-transaction v2.2.1
+│       │       │   └── solana-sdk v2.3.1 (*)
+│       │       ├── solana-thin-client v2.3.13 (*)
+│       │       ├── solana-tls-utils v2.3.13
+│       │       │   ├── solana-quic-client v2.3.13 (*)
+│       │       │   └── solana-streamer v2.3.13 (*)
+│       │       └── solana-udp-client v2.3.13 (*)
+│       ├── solana-ed25519-program v2.2.3
+│       │   ├── solana-precompiles v2.2.2
+│       │   │   ├── solana-sdk v2.3.1 (*)
+│       │   │   └── solana-transaction v2.2.3
+│       │   │       ├── solana-client v2.3.13 (*)
+│       │   │       ├── solana-client-traits v2.2.1 (*)
+│       │   │       ├── solana-rpc-client v2.3.13
+│       │   │       │   ├── solana-client v2.3.13 (*)
+│       │   │       │   ├── solana-rpc-client-nonce-utils v2.3.13
+│       │   │       │   │   └── solana-client v2.3.13 (*)
+│       │   │       │   ├── solana-thin-client v2.3.13 (*)
+│       │   │       │   └── solana-tpu-client v2.3.13 (*)
+│       │   │       ├── solana-sdk v2.3.1 (*)
+│       │   │       ├── solana-system-transaction v2.2.1 (*)
+│       │   │       ├── solana-thin-client v2.3.13 (*)
+│       │   │       ├── solana-tpu-client v2.3.13 (*)
+│       │   │       └── solana-transaction-status-client-types v2.3.13
+│       │   │           ├── solana-rpc-client v2.3.13 (*)
+│       │   │           ├── solana-rpc-client-api v2.3.13
+│       │   │           │   ├── solana-client v2.3.13 (*)
+│       │   │           │   ├── solana-quic-client v2.3.13 (*)
+│       │   │           │   ├── solana-rpc-client v2.3.13 (*)
+│       │   │           │   ├── solana-thin-client v2.3.13 (*)
+│       │   │           │   └── solana-tpu-client v2.3.13 (*)
+│       │   │           └── solana-rpc-client-types v2.3.13
+│       │   │               ├── solana-pubsub-client v2.3.13
+│       │   │               │   ├── solana-client v2.3.13 (*)
+│       │   │               │   └── solana-tpu-client v2.3.13 (*)
+│       │   │               └── solana-rpc-client-api v2.3.13 (*)
+│       │   └── solana-sdk v2.3.1 (*)
+│       ├── solana-keypair v2.2.3 (*)
+│       └── solana-signature v2.3.0
+│           ├── solana-client v2.3.13 (*)
+│           ├── solana-client-traits v2.2.1 (*)
+│           ├── solana-keypair v2.2.3 (*)
+│           ├── solana-offchain-message v2.2.1
+│           │   └── solana-sdk v2.3.1 (*)
+│           ├── solana-perf v2.3.13
+│           │   ├── solana-streamer v2.3.13 (*)
+│           │   └── solana-transaction-metrics-tracker v2.3.13
+│           │       └── solana-streamer v2.3.13 (*)
+│           ├── solana-presigner v2.2.1
+│           │   └── solana-sdk v2.3.1 (*)
+│           ├── solana-pubsub-client v2.3.13 (*)
+│           ├── solana-rpc-client v2.3.13 (*)
+│           ├── solana-sdk v2.3.1 (*)
+│           ├── solana-secp256k1-program v2.2.3
+│           │   ├── solana-precompiles v2.2.2 (*)
+│           │   └── solana-sdk v2.3.1 (*)
+│           ├── solana-signer v2.2.1
+│           │   ├── solana-client v2.3.13 (*)
+│           │   ├── solana-client-traits v2.2.1 (*)
+│           │   ├── solana-genesis-config v2.3.0 (*)
+│           │   ├── solana-keypair v2.2.3 (*)
+│           │   ├── solana-offchain-message v2.2.1 (*)
+│           │   ├── solana-presigner v2.2.1 (*)
+│           │   ├── solana-quic-client v2.3.13 (*)
+│           │   ├── solana-rpc-client-api v2.3.13 (*)
+│           │   ├── solana-sdk v2.3.1 (*)
+│           │   ├── solana-streamer v2.3.13 (*)
+│           │   ├── solana-system-transaction v2.2.1 (*)
+│           │   ├── solana-thin-client v2.3.13 (*)
+│           │   ├── solana-tls-utils v2.3.13 (*)
+│           │   ├── solana-tpu-client v2.3.13 (*)
+│           │   └── solana-transaction v2.2.3 (*)
+│           ├── solana-streamer v2.3.13 (*)
+│           ├── solana-thin-client v2.3.13 (*)
+│           ├── solana-tpu-client v2.3.13 (*)
+│           ├── solana-transaction v2.2.3 (*)
+│           ├── solana-transaction-metrics-tracker v2.3.13 (*)
+│           └── solana-transaction-status-client-types v2.3.13 (*)
+├── curve25519-dalek v4.1.3
+│   ├── solana-perf v2.3.13 (*)
+│   └── solana-pubkey v2.4.0
+│       ├── agave-feature-set v2.3.13
+│       │   └── solana-version v2.3.13
+│       │       ├── solana-rpc-client v2.3.13 (*)
+│       │       └── solana-rpc-client-types v2.3.13 (*)
+│       ├── solana-account v2.2.1
+│       │   ├── solana-account-decoder-client-types v2.3.13
+│       │   │   ├── solana-pubsub-client v2.3.13 (*)
+│       │   │   ├── solana-rpc-client v2.3.13 (*)
+│       │   │   ├── solana-rpc-client-api v2.3.13 (*)
+│       │   │   ├── solana-rpc-client-types v2.3.13 (*)
+│       │   │   └── solana-transaction-status-client-types v2.3.13 (*)
+│       │   ├── solana-client v2.3.13 (*)
+│       │   ├── solana-client-traits v2.2.1 (*)
+│       │   ├── solana-feature-gate-interface v2.2.2
+│       │   │   ├── solana-program v2.3.0
+│       │   │   │   └── solana-sdk v2.3.1 (*)
+│       │   │   └── solana-rpc-client v2.3.13 (*)
+│       │   ├── solana-genesis-config v2.3.0 (*)
+│       │   ├── solana-nonce-account v2.2.1
+│       │   │   └── solana-sdk v2.3.1 (*)
+│       │   ├── solana-rent-collector v2.3.0 (*)
+│       │   ├── solana-rpc-client v2.3.13 (*)
+│       │   ├── solana-rpc-client-nonce-utils v2.3.13 (*)
+│       │   ├── solana-rpc-client-types v2.3.13 (*)
+│       │   ├── solana-sdk v2.3.1 (*)
+│       │   ├── solana-thin-client v2.3.13 (*)
+│       │   └── solana-transaction-context v2.3.13
+│       │       ├── solana-sdk v2.3.1 (*)
+│       │       └── solana-transaction-status-client-types v2.3.13 (*)
+│       ├── solana-account-decoder-client-types v2.3.13 (*)
+│       ├── solana-account-info v2.3.0
+│       │   ├── solana-account v2.2.1 (*)
+│       │   ├── solana-cpi v2.2.1
+│       │   │   ├── solana-program v2.3.0 (*)
+│       │   │   └── solana-stake-interface v1.2.1
+│       │   │       ├── solana-program v2.3.0 (*)
+│       │   │       └── solana-sysvar v2.3.0
+│       │   │           ├── solana-account v2.2.1 (*)
+│       │   │           └── solana-program v2.3.0 (*)
+│       │   ├── solana-feature-gate-interface v2.2.2 (*)
+│       │   ├── solana-instructions-sysvar v2.2.2
+│       │   │   ├── solana-program v2.3.0 (*)
+│       │   │   ├── solana-sysvar v2.3.0 (*)
+│       │   │   └── solana-transaction-context v2.3.13 (*)
+│       │   ├── solana-program v2.3.0 (*)
+│       │   ├── solana-program-entrypoint v2.3.0
+│       │   │   ├── solana-program v2.3.0 (*)
+│       │   │   └── solana-sysvar v2.3.0 (*)
+│       │   └── solana-sysvar v2.3.0 (*)
+│       ├── solana-address-lookup-table-interface v2.2.2
+│       │   ├── solana-example-mocks v2.2.1
+│       │   │   └── solana-program v2.3.0 (*)
+│       │   └── solana-program v2.3.0 (*)
+│       ├── solana-client v2.3.13 (*)
+│       ├── solana-client-traits v2.2.1 (*)
+│       ├── solana-cpi v2.2.1 (*)
+│       ├── solana-epoch-rewards-hasher v2.2.1
+│       │   └── solana-sdk v2.3.1 (*)
+│       ├── solana-example-mocks v2.2.1 (*)
+│       ├── solana-feature-gate-interface v2.2.2 (*)
+│       ├── solana-feature-set v2.2.5
+│       │   ├── solana-ed25519-program v2.2.3 (*)
+│       │   ├── solana-precompiles v2.2.2 (*)
+│       │   ├── solana-reserved-account-keys v2.2.2
+│       │   │   └── solana-sdk v2.3.1 (*)
+│       │   ├── solana-sdk v2.3.1 (*)
+│       │   ├── solana-secp256k1-program v2.2.3 (*)
+│       │   ├── solana-secp256r1-program v2.2.4
+│       │   │   ├── solana-precompiles v2.2.2 (*)
+│       │   │   └── solana-sdk v2.3.1 (*)
+│       │   └── solana-transaction v2.2.3 (*)
+│       ├── solana-genesis-config v2.3.0 (*)
+│       ├── solana-instruction v2.3.3
+│       │   ├── solana-account v2.2.1 (*)
+│       │   ├── solana-address-lookup-table-interface v2.2.2 (*)
+│       │   ├── solana-bincode v2.2.1
+│       │   │   ├── solana-message v2.4.0
+│       │   │   │   ├── solana-client v2.3.13 (*)
+│       │   │   │   ├── solana-client-traits v2.2.1 (*)
+│       │   │   │   ├── solana-example-mocks v2.2.1 (*)
+│       │   │   │   ├── solana-fee-structure v2.3.0
+│       │   │   │   │   └── solana-sdk v2.3.1 (*)
+│       │   │   │   ├── solana-perf v2.3.13 (*)
+│       │   │   │   ├── solana-precompiles v2.2.2 (*)
+│       │   │   │   ├── solana-program v2.3.0 (*)
+│       │   │   │   ├── solana-rpc-client v2.3.13 (*)
+│       │   │   │   ├── solana-rpc-client-nonce-utils v2.3.13 (*)
+│       │   │   │   ├── solana-sdk v2.3.1 (*)
+│       │   │   │   ├── solana-system-transaction v2.2.1 (*)
+│       │   │   │   ├── solana-thin-client v2.3.13 (*)
+│       │   │   │   ├── solana-tpu-client v2.3.13 (*)
+│       │   │   │   ├── solana-transaction v2.2.3 (*)
+│       │   │   │   └── solana-transaction-status-client-types v2.3.13 (*)
+│       │   │   ├── solana-program v2.3.0 (*)
+│       │   │   └── solana-transaction v2.2.3 (*)
+│       │   ├── solana-client v2.3.13 (*)
+│       │   ├── solana-client-traits v2.2.1 (*)
+│       │   ├── solana-compute-budget-interface v2.2.2
+│       │   │   └── solana-sdk v2.3.1 (*)
+│       │   ├── solana-cpi v2.2.1 (*)
+│       │   ├── solana-ed25519-program v2.2.3 (*)
+│       │   ├── solana-example-mocks v2.2.1 (*)
+│       │   ├── solana-feature-gate-interface v2.2.2 (*)
+│       │   ├── solana-instructions-sysvar v2.2.2 (*)
+│       │   ├── solana-loader-v2-interface v2.2.1
+│       │   │   └── solana-program v2.3.0 (*)
+│       │   ├── solana-loader-v3-interface v5.0.0
+│       │   │   └── solana-program v2.3.0 (*)
+│       │   ├── solana-loader-v4-interface v2.2.1
+│       │   │   └── solana-program v2.3.0 (*)
+│       │   ├── solana-message v2.4.0 (*)
+│       │   ├── solana-program v2.3.0 (*)
+│       │   ├── solana-program-error v2.2.2
+│       │   │   ├── solana-account-info v2.3.0 (*)
+│       │   │   ├── solana-cpi v2.2.1 (*)
+│       │   │   ├── solana-feature-gate-interface v2.2.2 (*)
+│       │   │   ├── solana-instructions-sysvar v2.2.2 (*)
+│       │   │   ├── solana-program v2.3.0 (*)
+│       │   │   ├── solana-program-entrypoint v2.3.0 (*)
+│       │   │   ├── solana-program-pack v2.2.1
+│       │   │   │   └── solana-program v2.3.0 (*)
+│       │   │   ├── solana-stake-interface v1.2.1 (*)
+│       │   │   └── solana-sysvar v2.3.0 (*)
+│       │   ├── solana-rpc-client v2.3.13 (*)
+│       │   ├── solana-sdk v2.3.1 (*)
+│       │   ├── solana-secp256k1-program v2.2.3 (*)
+│       │   ├── solana-secp256r1-program v2.2.4 (*)
+│       │   ├── solana-serialize-utils v2.2.1
+│       │   │   ├── solana-instructions-sysvar v2.2.2 (*)
+│       │   │   ├── solana-program v2.3.0 (*)
+│       │   │   └── solana-vote-interface v2.2.6
+│       │   │       ├── solana-program v2.3.0 (*)
+│       │   │       └── solana-rpc-client v2.3.13 (*)
+│       │   ├── solana-stable-layout v2.2.1
+│       │   │   └── solana-program v2.3.0 (*)
+│       │   ├── solana-stake-interface v1.2.1 (*)
+│       │   ├── solana-system-interface v1.0.0
+│       │   │   ├── solana-client-traits v2.2.1 (*)
+│       │   │   ├── solana-example-mocks v2.2.1 (*)
+│       │   │   ├── solana-feature-gate-interface v2.2.2 (*)
+│       │   │   ├── solana-loader-v3-interface v5.0.0 (*)
+│       │   │   ├── solana-loader-v4-interface v2.2.1 (*)
+│       │   │   ├── solana-message v2.4.0 (*)
+│       │   │   ├── solana-program v2.3.0 (*)
+│       │   │   ├── solana-stake-interface v1.2.1 (*)
+│       │   │   ├── solana-system-transaction v2.2.1 (*)
+│       │   │   ├── solana-thin-client v2.3.13 (*)
+│       │   │   ├── solana-transaction v2.2.3 (*)
+│       │   │   └── solana-vote-interface v2.2.6 (*)
+│       │   ├── solana-sysvar v2.3.0 (*)
+│       │   ├── solana-thin-client v2.3.13 (*)
+│       │   ├── solana-transaction v2.2.3 (*)
+│       │   ├── solana-transaction-context v2.3.13 (*)
+│       │   ├── solana-transaction-error v2.2.1
+│       │   │   ├── solana-client v2.3.13 (*)
+│       │   │   ├── solana-client-traits v2.2.1 (*)
+│       │   │   ├── solana-connection-cache v2.3.13 (*)
+│       │   │   ├── solana-message v2.4.0 (*)
+│       │   │   ├── solana-quic-client v2.3.13 (*)
+│       │   │   ├── solana-rpc-client v2.3.13 (*)
+│       │   │   ├── solana-rpc-client-api v2.3.13 (*)
+│       │   │   ├── solana-rpc-client-types v2.3.13 (*)
+│       │   │   ├── solana-sdk v2.3.1 (*)
+│       │   │   ├── solana-signer v2.2.1 (*)
+│       │   │   ├── solana-streamer v2.3.13 (*)
+│       │   │   ├── solana-thin-client v2.3.13 (*)
+│       │   │   ├── solana-tpu-client v2.3.13 (*)
+│       │   │   ├── solana-transaction v2.2.3 (*)
+│       │   │   ├── solana-transaction-status-client-types v2.3.13 (*)
+│       │   │   └── solana-udp-client v2.3.13 (*)
+│       │   └── solana-vote-interface v2.2.6 (*)
+│       ├── solana-instructions-sysvar v2.2.2 (*)
+│       ├── solana-keypair v2.2.3 (*)
+│       ├── solana-loader-v2-interface v2.2.1 (*)
+│       ├── solana-loader-v3-interface v5.0.0 (*)
+│       ├── solana-loader-v4-interface v2.2.1 (*)
+│       ├── solana-message v2.4.0 (*)
+│       ├── solana-nonce v2.2.1
+│       │   ├── solana-example-mocks v2.2.1 (*)
+│       │   ├── solana-nonce-account v2.2.1 (*)
+│       │   ├── solana-program v2.3.0 (*)
+│       │   └── solana-rpc-client-nonce-utils v2.3.13 (*)
+│       ├── solana-offchain-message v2.2.1 (*)
+│       ├── solana-perf v2.3.13 (*)
+│       ├── solana-precompiles v2.2.2 (*)
+│       ├── solana-presigner v2.2.1 (*)
+│       ├── solana-program v2.3.0 (*)
+│       ├── solana-program-entrypoint v2.3.0 (*)
+│       ├── solana-program-error v2.2.2 (*)
+│       ├── solana-pubsub-client v2.3.13 (*)
+│       ├── solana-quic-client v2.3.13 (*)
+│       ├── solana-rent-collector v2.3.0 (*)
+│       ├── solana-rent-debits v2.2.1
+│       │   └── solana-sdk v2.3.1 (*)
+│       ├── solana-reserved-account-keys v2.2.2 (*)
+│       ├── solana-rpc-client v2.3.13 (*)
+│       ├── solana-rpc-client-nonce-utils v2.3.13 (*)
+│       ├── solana-rpc-client-types v2.3.13 (*)
+│       ├── solana-sdk v2.3.1 (*)
+│       ├── solana-sdk-ids v2.2.1
+│       │   ├── solana-account v2.2.1 (*)
+│       │   ├── solana-address-lookup-table-interface v2.2.2 (*)
+│       │   ├── solana-clock v2.2.3
+│       │   │   ├── solana-account v2.2.1 (*)
+│       │   │   ├── solana-address-lookup-table-interface v2.2.2 (*)
+│       │   │   ├── solana-example-mocks v2.2.1 (*)
+│       │   │   ├── solana-genesis-config v2.3.0 (*)
+│       │   │   ├── solana-program v2.3.0 (*)
+│       │   │   ├── solana-pubsub-client v2.3.13 (*)
+│       │   │   ├── solana-rent-collector v2.3.0 (*)
+│       │   │   ├── solana-rpc-client v2.3.13 (*)
+│       │   │   ├── solana-rpc-client-api v2.3.13 (*)
+│       │   │   ├── solana-rpc-client-types v2.3.13 (*)
+│       │   │   ├── solana-stake-interface v1.2.1 (*)
+│       │   │   ├── solana-sysvar v2.3.0 (*)
+│       │   │   ├── solana-thin-client v2.3.13 (*)
+│       │   │   ├── solana-tpu-client v2.3.13 (*)
+│       │   │   └── solana-vote-interface v2.2.6 (*)
+│       │   ├── solana-compute-budget-interface v2.2.2 (*)
+│       │   ├── solana-ed25519-program v2.2.3 (*)
+│       │   ├── solana-epoch-rewards v2.2.1
+│       │   │   ├── solana-program v2.3.0 (*)
+│       │   │   └── solana-sysvar v2.3.0 (*)
+│       │   ├── solana-epoch-schedule v2.2.1
+│       │   │   ├── agave-feature-set v2.3.13 (*)
+│       │   │   ├── solana-feature-set v2.2.5 (*)
+│       │   │   ├── solana-genesis-config v2.3.0 (*)
+│       │   │   ├── solana-program v2.3.0 (*)
+│       │   │   ├── solana-rent-collector v2.3.0 (*)
+│       │   │   ├── solana-rpc-client v2.3.13 (*)
+│       │   │   ├── solana-sysvar v2.3.0 (*)
+│       │   │   └── solana-tpu-client v2.3.13 (*)
+│       │   ├── solana-example-mocks v2.2.1 (*)
+│       │   ├── solana-feature-gate-interface v2.2.2 (*)
+│       │   ├── solana-genesis-config v2.3.0 (*)
+│       │   ├── solana-instructions-sysvar v2.2.2 (*)
+│       │   ├── solana-last-restart-slot v2.2.1
+│       │   │   ├── solana-program v2.3.0 (*)
+│       │   │   └── solana-sysvar v2.3.0 (*)
+│       │   ├── solana-loader-v2-interface v2.2.1 (*)
+│       │   ├── solana-loader-v3-interface v5.0.0 (*)
+│       │   ├── solana-loader-v4-interface v2.2.1 (*)
+│       │   ├── solana-message v2.4.0 (*)
+│       │   ├── solana-nonce-account v2.2.1 (*)
+│       │   ├── solana-perf v2.3.13 (*)
+│       │   ├── solana-precompiles v2.2.2 (*)
+│       │   ├── solana-program v2.3.0 (*)
+│       │   ├── solana-rent v2.2.1
+│       │   │   ├── solana-feature-gate-interface v2.2.2 (*)
+│       │   │   ├── solana-genesis-config v2.3.0 (*)
+│       │   │   ├── solana-program v2.3.0 (*)
+│       │   │   ├── solana-rent-collector v2.3.0 (*)
+│       │   │   ├── solana-sysvar v2.3.0 (*)
+│       │   │   ├── solana-transaction-context v2.3.13 (*)
+│       │   │   └── solana-vote-interface v2.2.6 (*)
+│       │   ├── solana-rent-collector v2.3.0 (*)
+│       │   ├── solana-reserved-account-keys v2.2.2 (*)
+│       │   ├── solana-rpc-client-nonce-utils v2.3.13 (*)
+│       │   ├── solana-sdk v2.3.1 (*)
+│       │   ├── solana-secp256k1-program v2.2.3 (*)
+│       │   ├── solana-secp256r1-program v2.2.4 (*)
+│       │   ├── solana-slot-hashes v2.2.1
+│       │   │   ├── solana-address-lookup-table-interface v2.2.2 (*)
+│       │   │   ├── solana-program v2.3.0 (*)
+│       │   │   └── solana-sysvar v2.3.0 (*)
+│       │   ├── solana-slot-history v2.2.1
+│       │   │   ├── solana-program v2.3.0 (*)
+│       │   │   └── solana-sysvar v2.3.0 (*)
+│       │   ├── solana-sysvar v2.3.0 (*)
+│       │   ├── solana-sysvar-id v2.2.1
+│       │   │   ├── solana-clock v2.2.3 (*)
+│       │   │   ├── solana-epoch-rewards v2.2.1 (*)
+│       │   │   ├── solana-epoch-schedule v2.2.1 (*)
+│       │   │   ├── solana-instructions-sysvar v2.2.2 (*)
+│       │   │   ├── solana-last-restart-slot v2.2.1 (*)
+│       │   │   ├── solana-program v2.3.0 (*)
+│       │   │   ├── solana-rent v2.2.1 (*)
+│       │   │   ├── solana-slot-hashes v2.2.1 (*)
+│       │   │   ├── solana-slot-history v2.2.1 (*)
+│       │   │   ├── solana-stake-interface v1.2.1 (*)
+│       │   │   └── solana-sysvar v2.3.0 (*)
+│       │   ├── solana-transaction v2.2.3 (*)
+│       │   ├── solana-transaction-context v2.3.13 (*)
+│       │   └── solana-vote-interface v2.2.6 (*)
+│       ├── solana-serialize-utils v2.2.1 (*)
+│       ├── solana-signer v2.2.1 (*)
+│       ├── solana-stable-layout v2.2.1 (*)
+│       ├── solana-stake-interface v1.2.1 (*)
+│       ├── solana-streamer v2.3.13 (*)
+│       ├── solana-system-interface v1.0.0 (*)
+│       ├── solana-system-transaction v2.2.1 (*)
+│       ├── solana-sysvar v2.3.0 (*)
+│       ├── solana-sysvar-id v2.2.1 (*)
+│       ├── solana-thin-client v2.3.13 (*)
+│       ├── solana-tls-utils v2.3.13 (*)
+│       ├── solana-tpu-client v2.3.13 (*)
+│       ├── solana-transaction v2.2.3 (*)
+│       ├── solana-transaction-context v2.3.13 (*)
+│       ├── solana-vote-interface v2.2.6 (*)
+│       └── spl-generic-token v1.0.1
+│           └── solana-rpc-client-types v2.3.13 (*)
+├── der v0.7.10
+│   ├── ecdsa v0.16.9 (*)
+│   ├── pkcs8 v0.10.2
+│   │   └── elliptic-curve v0.13.8 (*)
+│   ├── sec1 v0.7.3
+│   │   └── elliptic-curve v0.13.8 (*)
+│   └── spki v0.7.3
+│       ├── ecdsa v0.16.9 (*)
+│       └── pkcs8 v0.10.2 (*)
+├── ed25519-dalek v1.0.1 (*)
+├── elliptic-curve v0.13.8 (*)
+├── enr v0.10.0 (*)
+├── generic-array v0.14.9
+│   ├── block-buffer v0.9.0
+│   │   └── sha2 v0.9.9
+│   │       ├── ed25519-dalek v1.0.1 (*)
+│   │       └── libsecp256k1 v0.6.0
+│   │           ├── solana-secp256k1-program v2.2.3 (*)
+│   │           └── solana-secp256k1-recover v2.2.1
+│   │               ├── solana-program v2.3.0 (*)
+│   │               └── solana-sdk v2.3.1 (*)
+│   ├── block-buffer v0.10.4
+│   │   └── digest v0.10.7
+│   │       ├── ark-ff v0.4.2 (*)
+│   │       ├── ark-serialize v0.4.2
+│   │       │   ├── ark-ec v0.4.2 (*)
+│   │       │   ├── ark-ff v0.4.2 (*)
+│   │       │   ├── ark-poly v0.4.2 (*)
+│   │       │   └── solana-bn254 v2.2.2 (*)
+│   │       ├── blake2 v0.10.6
+│   │       │   └── argon2 v0.5.3
+│   │       │       └── api-gateway v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\api-gateway)
+│   │       ├── blake3 v1.8.3
+│   │       │   ├── solana-blake3-hasher v2.2.1
+│   │       │   │   └── solana-program v2.3.0 (*)
+│   │       │   ├── solana-message v2.4.0 (*)
+│   │       │   └── solana-program v2.3.0 (*)
+│   │       ├── coins-bip32 v0.8.7 (*)
+│   │       ├── coins-core v0.8.7
+│   │       │   └── coins-bip32 v0.8.7 (*)
+│   │       ├── curve25519-dalek v4.1.3 (*)
+│   │       ├── ecdsa v0.16.9 (*)
+│   │       ├── elliptic-curve v0.13.8 (*)
+│   │       ├── eth-keystore v0.5.0
+│   │       │   └── ethers-signers v2.0.14 (*)
+│   │       ├── hmac v0.12.1
+│   │       │   ├── coins-bip32 v0.8.7 (*)
+│   │       │   ├── coins-bip39 v0.8.7 (*)
+│   │       │   ├── ed25519-dalek-bip32 v0.2.0 (*)
+│   │       │   ├── eth-keystore v0.5.0 (*)
+│   │       │   ├── guardrail-shared v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\shared)
+│   │       │   │   ├── api-gateway v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\api-gateway)
+│   │       │   │   ├── chain-anchor v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\chain-anchor)
+│   │       │   │   ├── identity-service v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\identity-service)
+│   │       │   │   ├── movement-ledger v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\movement-ledger)
+│   │       │   │   └── policy-engine v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\policy-engine)
+│   │       │   ├── hkdf v0.12.4
+│   │       │   │   ├── sqlx-postgres v0.8.6
+│   │       │   │   │   └── sqlx v0.8.6
+│   │       │   │   │       ├── api-gateway v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\api-gateway)
+│   │       │   │   │       ├── chain-anchor v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\chain-anchor)
+│   │       │   │   │       ├── guardrail-shared v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\shared) (*)
+│   │       │   │   │       ├── identity-service v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\identity-service)
+│   │       │   │   │       ├── movement-ledger v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\movement-ledger)
+│   │       │   │   │       └── policy-engine v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\policy-engine)
+│   │       │   │   └── sqlx-postgres v0.8.6
+│   │       │   │       └── sqlx-macros-core v0.8.6
+│   │       │   │           └── sqlx-macros v0.8.6 (proc-macro)
+│   │       │   │               └── sqlx v0.8.6 (*)
+│   │       │   ├── pbkdf2 v0.12.2
+│   │       │   │   └── coins-bip39 v0.8.7 (*)
+│   │       │   ├── rfc6979 v0.4.0
+│   │       │   │   └── ecdsa v0.16.9 (*)
+│   │       │   ├── scrypt v0.10.0
+│   │       │   │   └── eth-keystore v0.5.0 (*)
+│   │       │   ├── solana-seed-phrase v2.2.1
+│   │       │   │   ├── solana-keypair v2.2.3 (*)
+│   │       │   │   └── solana-sdk v2.3.1 (*)
+│   │       │   ├── sqlx-postgres v0.8.6 (*)
+│   │       │   └── sqlx-postgres v0.8.6 (*)
+│   │       ├── md-5 v0.10.6
+│   │       │   ├── sqlx-postgres v0.8.6 (*)
+│   │       │   └── sqlx-postgres v0.8.6 (*)
+│   │       ├── pbkdf2 v0.11.0
+│   │       │   ├── eth-keystore v0.5.0 (*)
+│   │       │   ├── scrypt v0.10.0 (*)
+│   │       │   └── solana-seed-phrase v2.2.1 (*)
+│   │       ├── pbkdf2 v0.12.2 (*)
+│   │       ├── ripemd v0.1.3
+│   │       │   └── coins-core v0.8.7 (*)
+│   │       ├── sha1 v0.10.6
+│   │       │   └── tungstenite v0.20.1
+│   │       │       ├── solana-pubsub-client v2.3.13 (*)
+│   │       │       └── tokio-tungstenite v0.20.1
+│   │       │           ├── ethers-providers v2.0.14 (*)
+│   │       │           └── solana-pubsub-client v2.3.13 (*)
+│   │       ├── sha2 v0.10.9
+│   │       │   ├── bs58 v0.5.1
+│   │       │   │   ├── coins-bip32 v0.8.7 (*)
+│   │       │   │   ├── coins-core v0.8.7 (*)
+│   │       │   │   ├── solana-account-decoder-client-types v2.3.13 (*)
+│   │       │   │   ├── solana-program v2.3.0 (*)
+│   │       │   │   ├── solana-rpc-client v2.3.13 (*)
+│   │       │   │   ├── solana-rpc-client-types v2.3.13 (*)
+│   │       │   │   ├── solana-sdk v2.3.1 (*)
+│   │       │   │   └── solana-transaction-status-client-types v2.3.13 (*)
+│   │       │   ├── chain-anchor v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\chain-anchor)
+│   │       │   ├── coins-bip32 v0.8.7 (*)
+│   │       │   ├── coins-bip39 v0.8.7 (*)
+│   │       │   ├── coins-core v0.8.7 (*)
+│   │       │   ├── ed25519-dalek-bip32 v0.2.0 (*)
+│   │       │   ├── eth-keystore v0.5.0 (*)
+│   │       │   ├── ethers-signers v2.0.14 (*)
+│   │       │   ├── guardrail-shared v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\shared) (*)
+│   │       │   ├── identity-service v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\identity-service)
+│   │       │   ├── k256 v0.13.4 (*)
+│   │       │   ├── movement-ledger v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\movement-ledger)
+│   │       │   ├── scrypt v0.10.0 (*)
+│   │       │   ├── solana-seed-phrase v2.2.1 (*)
+│   │       │   ├── solana-sha256-hasher v2.3.0
+│   │       │   │   ├── agave-feature-set v2.3.13 (*)
+│   │       │   │   ├── solana-feature-set v2.2.5 (*)
+│   │       │   │   ├── solana-genesis-config v2.3.0 (*)
+│   │       │   │   ├── solana-metrics v2.3.13
+│   │       │   │   │   ├── solana-connection-cache v2.3.13 (*)
+│   │       │   │   │   ├── solana-perf v2.3.13 (*)
+│   │       │   │   │   ├── solana-quic-client v2.3.13 (*)
+│   │       │   │   │   └── solana-streamer v2.3.13 (*)
+│   │       │   │   ├── solana-nonce v2.2.1 (*)
+│   │       │   │   ├── solana-offchain-message v2.2.1 (*)
+│   │       │   │   ├── solana-program v2.3.0 (*)
+│   │       │   │   ├── solana-pubkey v2.4.0 (*)
+│   │       │   │   └── solana-shred-version v2.2.1
+│   │       │   │       ├── solana-genesis-config v2.3.0 (*)
+│   │       │   │       └── solana-sdk v2.3.1 (*)
+│   │       │   ├── sqlx-core v0.8.6
+│   │       │   │   ├── sqlx v0.8.6 (*)
+│   │       │   │   ├── sqlx-macros v0.8.6 (proc-macro) (*)
+│   │       │   │   ├── sqlx-macros-core v0.8.6 (*)
+│   │       │   │   ├── sqlx-postgres v0.8.6 (*)
+│   │       │   │   └── sqlx-postgres v0.8.6 (*)
+│   │       │   ├── sqlx-macros-core v0.8.6 (*)
+│   │       │   ├── sqlx-postgres v0.8.6 (*)
+│   │       │   └── sqlx-postgres v0.8.6 (*)
+│   │       ├── sha3 v0.10.8
+│   │       │   ├── coins-core v0.8.7 (*)
+│   │       │   ├── enr v0.10.0 (*)
+│   │       │   ├── eth-keystore v0.5.0 (*)
+│   │       │   ├── ethabi v18.0.0
+│   │       │   │   └── ethers-core v2.0.14 (*)
+│   │       │   ├── solana-keccak-hasher v2.2.1
+│   │       │   │   ├── solana-example-mocks v2.2.1 (*)
+│   │       │   │   └── solana-program v2.3.0 (*)
+│   │       │   └── solana-secp256k1-program v2.2.3 (*)
+│   │       ├── signature v2.2.0
+│   │       │   ├── ecdsa v0.16.9 (*)
+│   │       │   ├── jsonwebtoken v10.3.0
+│   │       │   │   └── api-gateway v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\api-gateway)
+│   │       │   └── k256 v0.13.4 (*)
+│   │       └── solana-secp256k1-program v2.2.3 (*)
+│   ├── coins-core v0.8.7 (*)
+│   ├── crypto-bigint v0.5.5 (*)
+│   ├── crypto-common v0.1.6
+│   │   ├── cipher v0.4.4
+│   │   │   ├── aes v0.8.4
+│   │   │   │   └── eth-keystore v0.5.0 (*)
+│   │   │   ├── ctr v0.9.2
+│   │   │   │   └── eth-keystore v0.5.0 (*)
+│   │   │   └── salsa20 v0.10.2
+│   │   │       └── scrypt v0.10.0 (*)
+│   │   └── digest v0.10.7 (*)
+│   ├── crypto-mac v0.8.0
+│   │   └── hmac v0.8.1
+│   │       └── hmac-drbg v0.3.0
+│   │           └── libsecp256k1 v0.6.0 (*)
+│   ├── digest v0.9.0
+│   │   └── libsecp256k1-core v0.2.2
+│   │       ├── libsecp256k1-gen-ecmult v0.2.1
+│   │       │   [build-dependencies]
+│   │       │   └── libsecp256k1 v0.6.0 (*)
+│   │       └── libsecp256k1-gen-genmult v0.2.1
+│   │           [build-dependencies]
+│   │           └── libsecp256k1 v0.6.0 (*)
+│   ├── digest v0.9.0
+│   │   ├── curve25519-dalek v3.2.0 (*)
+│   │   ├── hmac v0.8.1 (*)
+│   │   ├── hmac-drbg v0.3.0 (*)
+│   │   ├── libsecp256k1 v0.6.0 (*)
+│   │   ├── libsecp256k1-core v0.2.2
+│   │   │   └── libsecp256k1 v0.6.0 (*)
+│   │   └── sha2 v0.9.9 (*)
+│   ├── elliptic-curve v0.13.8 (*)
+│   ├── ethers-core v2.0.14 (*)
+│   ├── hmac-drbg v0.3.0 (*)
+│   ├── inout v0.1.4
+│   │   └── cipher v0.4.4 (*)
+│   └── sec1 v0.7.3 (*)
+├── rustls v0.23.36
+│   ├── bollard v0.20.1
+│   │   └── testcontainers v0.27.0
+│   │       └── testcontainers-modules v0.15.0
+│   │           [dev-dependencies]
+│   │           └── policy-engine v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\policy-engine)
+│   │       [dev-dependencies]
+│   │       └── policy-engine v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\policy-engine)
+│   ├── hyper-rustls v0.27.7
+│   │   ├── bollard v0.20.1 (*)
+│   │   └── reqwest v0.12.28
+│   │       ├── reqwest-middleware v0.4.2
+│   │       │   ├── solana-rpc-client v2.3.13 (*)
+│   │       │   └── solana-rpc-client-api v2.3.13 (*)
+│   │       ├── solana-metrics v2.3.13 (*)
+│   │       ├── solana-rpc-client v2.3.13 (*)
+│   │       └── solana-rpc-client-api v2.3.13 (*)
+│   ├── quinn v0.11.9
+│   │   ├── solana-client v2.3.13 (*)
+│   │   ├── solana-quic-client v2.3.13 (*)
+│   │   └── solana-streamer v2.3.13 (*)
+│   ├── quinn-proto v0.11.13
+│   │   ├── quinn v0.11.9 (*)
+│   │   ├── solana-quic-client v2.3.13 (*)
+│   │   └── solana-streamer v2.3.13 (*)
+│   ├── reqwest v0.12.28 (*)
+│   ├── rustls-platform-verifier v0.6.2
+│   │   └── quinn-proto v0.11.13 (*)
+│   ├── solana-quic-client v2.3.13 (*)
+│   ├── solana-streamer v2.3.13 (*)
+│   ├── solana-tls-utils v2.3.13 (*)
+│   ├── sqlx-core v0.8.6 (*)
+│   ├── tokio-rustls v0.26.4
+│   │   ├── hyper-rustls v0.27.7 (*)
+│   │   └── reqwest v0.12.28 (*)
+│   └── ureq v3.2.0
+│       └── bollard-buildkit-proto v0.7.0
+│           ├── bollard v0.20.1 (*)
+│           └── bollard-stubs v1.52.1-rc.29.1.3
+│               └── bollard v0.20.1 (*)
+├── rustls-pki-types v1.14.0
+│   ├── bollard v0.20.1 (*)
+│   ├── hyper-rustls v0.27.7 (*)
+│   ├── reqwest v0.12.28 (*)
+│   ├── rustls v0.23.36 (*)
+│   ├── rustls-native-certs v0.8.3
+│   │   └── bollard v0.20.1 (*)
+│   ├── rustls-webpki v0.103.9
+│   │   └── rustls v0.23.36 (*)
+│   ├── ureq v3.2.0 (*)
+│   └── webpki-roots v1.0.6
+│       ├── hyper-rustls v0.27.7 (*)
+│       ├── reqwest v0.12.28 (*)
+│       └── webpki-roots v0.26.11
+│           └── sqlx-core v0.8.6 (*)
+└── sec1 v0.7.3 (*)

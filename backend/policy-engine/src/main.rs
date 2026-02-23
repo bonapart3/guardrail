@@ -145,6 +145,15 @@ impl PolicyEngine {
                                 }
                             }
                         }
+                    } else if let Ok(deny_obj) = deny.as_object() {
+                        for (k, v) in deny_obj {
+                            if matches!(v.as_bool(), Ok(true)) {
+                                decision = Decision::Deny;
+                                if let Ok(s) = k.as_string() {
+                                    reasons.push(s.to_string());
+                                }
+                            }
+                        }
                     } else if matches!(deny.as_bool(), Ok(true)) {
                         decision = Decision::Deny;
                     }
@@ -157,6 +166,15 @@ impl PolicyEngine {
                             decision = Decision::RequireApproval;
                             for approver in arr {
                                 if let Ok(s) = approver.as_string() {
+                                    required_approvers.push(s.to_string());
+                                }
+                            }
+                        }
+                    } else if let Ok(app_obj) = approval.as_object() {
+                        for (k, v) in app_obj {
+                            if matches!(v.as_bool(), Ok(true)) && decision != Decision::Deny {
+                                decision = Decision::RequireApproval;
+                                if let Ok(s) = k.as_string() {
                                     required_approvers.push(s.to_string());
                                 }
                             }
@@ -192,6 +210,15 @@ impl PolicyEngine {
                                     }
                                 }
                             }
+                        } else if let Ok(deny_obj) = deny.as_object() {
+                            for (k, v) in deny_obj {
+                                if matches!(v.as_bool(), Ok(true)) {
+                                    decision = Decision::Deny;
+                                    if let Ok(s) = k.as_string() {
+                                        reasons.push(s.to_string());
+                                    }
+                                }
+                            }
                         } else if matches!(deny.as_bool(), Ok(true)) {
                             decision = Decision::Deny;
                         }
@@ -205,6 +232,15 @@ impl PolicyEngine {
                                 decision = Decision::RequireApproval;
                                 for approver in arr {
                                     if let Ok(s) = approver.as_string() {
+                                        required_approvers.push(s.to_string());
+                                    }
+                                }
+                            }
+                        } else if let Ok(app_obj) = approval.as_object() {
+                            for (k, v) in app_obj {
+                                if matches!(v.as_bool(), Ok(true)) && decision != Decision::Deny {
+                                    decision = Decision::RequireApproval;
+                                    if let Ok(s) = k.as_string() {
                                         required_approvers.push(s.to_string());
                                     }
                                 }
@@ -2040,18 +2076,18 @@ fn create_router(state: Arc<AppState>, cors_allowed_origins: Vec<header::HeaderV
         // Policy CRUD
         .route("/api/v1/policies", post(create_policy))
         .route("/api/v1/policies", get(list_policies))
-        .route("/api/v1/policies/:id", get(get_policy))
-        .route("/api/v1/policies/:id/activate", post(activate_policy))
-        .route("/api/v1/policies/:id/deactivate", post(deactivate_policy))
-        .route("/api/v1/policies/:id/simulate", post(simulate_policy))
+        .route("/api/v1/policies/{id}", get(get_policy))
+        .route("/api/v1/policies/{id}/activate", post(activate_policy))
+        .route("/api/v1/policies/{id}/deactivate", post(deactivate_policy))
+        .route("/api/v1/policies/{id}/simulate", post(simulate_policy))
         .route(
-            "/api/v1/policies/:id/simulate-agents",
+            "/api/v1/policies/{id}/simulate-agents",
             post(simulate_agents),
         )
         // Approvals
         .route("/api/v1/approvals", get(list_approvals))
-        .route("/api/v1/approvals/:id/approve", post(approve_approval))
-        .route("/api/v1/approvals/:id/reject", post(reject_approval))
+        .route("/api/v1/approvals/{id}/approve", post(approve_approval))
+        .route("/api/v1/approvals/{id}/reject", post(reject_approval))
         // Action checking
         .route("/api/v1/check", post(check_action))
         .with_state(state)
@@ -2249,3 +2285,100 @@ fn resolve_service_auth_secret(runtime_env: &str) -> anyhow::Result<String> {
         _ => Ok(DEV_SERVICE_AUTH_SECRET_FALLBACK.to_string()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use uuid::Uuid;
+
+    #[test]
+    fn test_default_allow() {
+        let engine = PolicyEngine::new();
+        let input = json!({
+            "identity": { "id": "123", "type": "USER" },
+            "action": { "action_type": "TRANSFER", "amount": 100 },
+        });
+
+        let result = engine.evaluate(&input).unwrap();
+        assert_eq!(result.decision, Decision::Allow);
+        assert!(result.reasons.is_empty());
+        assert!(result.required_approvers.is_empty());
+    }
+
+    #[test]
+    fn test_malformed_rego() {
+        let mut engine = PolicyEngine::new();
+        let result = engine.load_policy(Uuid::new_v4(), "test_malformed", "this is not valid rego rules!");
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            GuardRailError::PolicyEvaluation(_) => {}
+            e => panic!("Expected PolicyEvaluation error, got {:?}", e),
+        }
+    }
+
+    #[test]
+    fn test_decision_deny() {
+        let mut engine = PolicyEngine::new();
+        let policy = r#"
+        package guardrail
+        deny["Amount too high"] if {
+            input.action.amount > 1000
+        }
+        "#;
+        engine.load_policy(Uuid::new_v4(), "test-deny", policy).unwrap();
+
+        let input = json!({
+            "action": { "amount": 2000 },
+        });
+
+        let result = engine.evaluate(&input).unwrap();
+        assert_eq!(result.decision, Decision::Deny);
+        assert_eq!(result.reasons, vec!["Amount too high"]);
+    }
+
+    #[test]
+    fn test_decision_require_approval() {
+        let mut engine = PolicyEngine::new();
+        let policy = r#"
+        package guardrail
+        require_approval["risk_officer"] if {
+            input.action.amount > 500
+        }
+        "#;
+        engine.load_policy(Uuid::new_v4(), "test-approve", policy).unwrap();
+
+        let input = json!({
+            "action": { "amount": 800 },
+        });
+
+        let result = engine.evaluate(&input).unwrap();
+        assert_eq!(result.decision, Decision::RequireApproval);
+        assert_eq!(result.required_approvers, vec!["risk_officer"]);
+    }
+
+    #[test]
+    fn test_decision_allow() {
+        let mut engine = PolicyEngine::new();
+        // A policy that could explicitly allow or implicit allow when no match
+        let policy = r#"
+        package guardrail
+        deny["Too high"] if {
+            input.action.amount > 1000
+        }
+        "#;
+        engine.load_policy(Uuid::new_v4(), "test-allow", policy).unwrap();
+
+        let input = json!({
+            "action": { "amount": 200 },
+        });
+
+        let result = engine.evaluate(&input).unwrap();
+        assert_eq!(result.decision, Decision::Allow);
+        assert!(result.reasons.is_empty());
+    }
+}
+
+#[cfg(test)]
+pub mod integration_tests;
+

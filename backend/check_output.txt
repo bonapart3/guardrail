@@ -1,0 +1,873 @@
+    Checking guardrail-shared v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\shared)
+warning: msvc_spectre_libs@0.1.3: Using stub msvc_spectre_libs (no Spectre mitigations linked)
+    Checking policy-engine v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\policy-engine)
+    Checking identity-service v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\identity-service)
+    Checking chain-anchor v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\chain-anchor)
+    Checking movement-ledger v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\movement-ledger)
+    Checking api-gateway v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\api-gateway)
+error: error communicating with database: No such host is known. (os error 11001)
+   --> identity-service\src\main.rs:310:22
+    |
+310 |       let identities = sqlx::query_as!(
+    |  ______________________^
+311 | |         Identity,
+312 | |         r#"
+313 | |         SELECT id, identity_type as "identity_type: IdentityType", external_id, display_name, metadata, organization_id,
+...   |
+325 | |         search_pattern,
+326 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_as` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> identity-service\src\main.rs:330:22
+    |
+330 |       let total: i64 = sqlx::query_scalar!(
+    |  ______________________^
+331 | |         r#"
+332 | |         SELECT COUNT(*) as "count!"
+333 | |         FROM identities
+...   |
+337 | |         search_pattern,
+338 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_scalar` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> identity-service\src\main.rs:366:20
+    |
+366 |       let identity = sqlx::query_as!(
+    |  ____________________^
+367 | |         Identity,
+368 | |         r#"
+369 | |         SELECT id, identity_type as "identity_type: IdentityType", external_id, display_name, metadata, organization_id,
+...   |
+376 | |         id,
+377 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_as` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> identity-service\src\main.rs:424:20
+    |
+424 |       let identity = sqlx::query_as!(
+    |  ____________________^
+425 | |         Identity,
+426 | |         r#"
+427 | |         UPDATE identities
+...   |
+438 | |         now,
+439 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_as` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> identity-service\src\main.rs:467:18
+    |
+467 |       let result = sqlx::query!(
+    |  __________________^
+468 | |         r#"
+469 | |         UPDATE identities
+470 | |         SET is_active = false, updated_at = $2
+...   |
+474 | |         now,
+475 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> identity-service\src\main.rs:564:18
+    |
+564 |       let result = sqlx::query!(
+    |  __________________^
+565 | |         r#"
+566 | |         DELETE FROM identity_keys
+567 | |         WHERE id = $1 AND identity_id = $2
+...   |
+570 | |         identity_id,
+571 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> identity-service\src\main.rs:713:23
+    |
+713 |       let credentials = sqlx::query!(
+    |  _______________________^
+714 | |         r#"
+715 | |         SELECT credential_type as "credential_type: CredentialType", value
+716 | |         FROM credentials
+...   |
+719 | |         identity_id,
+720 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> movement-ledger\src\main.rs:326:17
+    |
+326 |                 sqlx::query_scalar!("SELECT COUNT(*) as \"count!\" FROM movement_events")
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_scalar` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> movement-ledger\src\main.rs:577:18
+    |
+577 |       let events = sqlx::query_as!(
+    |  __________________^
+578 | |         MovementEvent,
+579 | |         r#"
+580 | |         SELECT id,
+...   |
+603 | |         query.anchored_only,
+604 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_as` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> movement-ledger\src\main.rs:608:22
+    |
+608 |       let total: i64 = sqlx::query_scalar!(
+    |  ______________________^
+609 | |         r#"
+610 | |         SELECT COUNT(*) as "count!"
+611 | |         FROM movement_events
+...   |
+620 | |         query.anchored_only,
+621 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_scalar` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> movement-ledger\src\main.rs:646:17
+    |
+646 |       let event = sqlx::query_as!(
+    |  _________________^
+647 | |         MovementEvent,
+648 | |         r#"
+649 | |         SELECT id,
+...   |
+662 | |         id,
+663 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_as` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> movement-ledger\src\main.rs:738:21
+    |
+738 |           let batch = sqlx::query!(
+    |  _____________________^
+739 | |             r#"
+740 | |             SELECT merkle_root, start_sequence, end_sequence, ethereum_tx_hash, solana_tx_signature
+741 | |             FROM anchor_batches
+...   |
+744 | |             batch_id,
+745 | |         )
+    | |_________^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> movement-ledger\src\main.rs:751:32
+    |
+751 |               let batch_events = sqlx::query!(
+    |  ________________________________^
+752 | |                 r#"
+753 | |                 SELECT event_hash
+754 | |                 FROM movement_events
+...   |
+758 | |                 batch_id,
+759 | |             )
+    | |_____________^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> movement-ledger\src\main.rs:827:18
+    |
+827 |       let events = sqlx::query_as!(
+    |  __________________^
+828 | |         MovementEvent,
+829 | |         r#"
+830 | |         SELECT id,
+...   |
+846 | |         to,
+847 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_as` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unused import: `DateTime`
+  --> identity-service\src\main.rs:14:14
+   |
+14 | use chrono::{DateTime, Utc};
+   |              ^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `IdentityType`
+  --> identity-service\src\main.rs:17:18
+   |
+17 |     IdentityKey, IdentityType, KeyType, PaginatedResponse, Result, AUTHENTICATED_ORG_ID_HEADER,
+   |                  ^^^^^^^^^^^^
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> movement-ledger\src\main.rs:911:22
+    |
+911 |     let total: i64 = sqlx::query_scalar!("SELECT COUNT(*) as \"count!\" FROM movement_events")
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_scalar` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> movement-ledger\src\main.rs:915:27
+    |
+915 |       let unanchored: i64 = sqlx::query_scalar!(
+    |  ___________________________^
+916 | |         "SELECT COUNT(*) as \"count!\" FROM movement_events WHERE anchor_batch_id IS NULL"
+917 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_scalar` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> movement-ledger\src\main.rs:921:19
+    |
+921 |       let by_type = sqlx::query!(
+    |  ___________________^
+922 | |         r#"
+923 | |         SELECT event_type::text as "event_type!", COUNT(*) as "count!"
+924 | |         FROM movement_events
+...   |
+927 | |         "#
+928 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> movement-ledger\src\main.rs:932:23
+    |
+932 |       let last_anchor = sqlx::query_scalar!(
+    |  _______________________^
+933 | |         "SELECT MAX(anchored_at) FROM anchor_batches WHERE status = 'CONFIRMED'"
+934 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_scalar` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> movement-ledger\src\main.rs:973:18
+    |
+973 |       let events = sqlx::query_as!(
+    |  __________________^
+974 | |         MovementEvent,
+975 | |         r#"
+976 | |         SELECT id,
+...   |
+997 | |         req.to_date,
+998 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_as` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+    --> movement-ledger\src\main.rs:1156:22
+     |
+1156 |       let last_event = sqlx::query!(
+     |  ______________________^
+1157 | |         r#"
+1158 | |         SELECT sequence_number, event_hash
+1159 | |         FROM movement_events
+...    |
+1162 | |         "#
+1163 | |     )
+     | |_____^
+     |
+     = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unused import: `DateTime`
+  --> movement-ledger\src\main.rs:15:14
+   |
+15 | use chrono::{DateTime, Utc};
+   |              ^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> api-gateway\src\main.rs:285:17
+    |
+285 |     let db_ok = sqlx::query_scalar!("SELECT 1")
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_scalar` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> api-gateway\src\main.rs:472:22
+    |
+472 |       let user = match sqlx::query!(
+    |  ______________________^
+473 | |         r#"
+474 | |         SELECT id, email, password_hash, role, organization_id
+475 | |         FROM users
+...   |
+478 | |         req.email,
+479 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> api-gateway\src\main.rs:552:5
+    |
+552 | /     sqlx::query!(
+553 | |         "UPDATE users SET last_login_at = NOW() WHERE id = $1",
+554 | |         user.id,
+555 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> api-gateway\src\main.rs:819:5
+    |
+819 | /     sqlx::query!(
+820 | |         r#"
+821 | |         INSERT INTO api_keys (id, name, key_hash, key_prefix, scopes, organization_id, created_by, expires_at, created_at)
+822 | |         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
+...   |
+831 | |         expires_at,
+832 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> api-gateway\src\main.rs:920:22
+    |
+920 |       let key_record = sqlx::query!(
+    |  ______________________^
+921 | |         r#"
+922 | |         SELECT ak.id, ak.scopes, ak.organization_id, ak.expires_at, u.id as user_id, u.email, u.role
+923 | |         FROM api_keys ak
+...   |
+927 | |         key_hash,
+928 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> api-gateway\src\main.rs:956:5
+    |
+956 | /     sqlx::query!(
+957 | |         "UPDATE api_keys SET last_used_at = NOW() WHERE id = $1",
+958 | |         key_record.id,
+959 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> policy-engine\src\main.rs:526:18
+    |
+526 |       let policy = sqlx::query_as!(
+    |  __________________^
+527 | |         Policy,
+528 | |         r#"
+529 | |         INSERT INTO policies (id, name, description, version, rego_source, is_active, created_at, updated_at)
+...   |
+546 | |         now,
+547 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_as` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> policy-engine\src\main.rs:594:20
+    |
+594 |       let policies = sqlx::query_as!(
+    |  ____________________^
+595 | |         Policy,
+596 | |         r#"
+597 | |         SELECT id,
+...   |
+613 | |         active_only,
+614 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_as` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> policy-engine\src\main.rs:618:22
+    |
+618 |       let total: i64 = sqlx::query_scalar!(
+    |  ______________________^
+619 | |         r#"
+620 | |         SELECT COUNT(*) as "count!"
+621 | |         FROM policies
+...   |
+624 | |         active_only,
+625 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_scalar` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> policy-engine\src\main.rs:647:18
+    |
+647 |       let policy = sqlx::query_as!(
+    |  __________________^
+648 | |         Policy,
+649 | |         r#"
+650 | |         SELECT id,
+...   |
+662 | |         id,
+663 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_as` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> policy-engine\src\main.rs:943:20
+    |
+943 |       let identity = sqlx::query!(
+    |  ____________________^
+944 | |         r#"
+945 | |         SELECT id,
+946 | |                identity_type as "identity_type: IdentityType",
+...   |
+953 | |         req.identity_id,
+954 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> policy-engine\src\main.rs:960:23
+    |
+960 |       let credentials = sqlx::query!(
+    |  _______________________^
+961 | |         r#"
+962 | |         SELECT credential_type as "credential_type: CredentialType", provider, value
+963 | |         FROM credentials
+...   |
+966 | |         req.identity_id,
+967 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+    --> policy-engine\src\main.rs:1201:23
+     |
+1201 |       let total = match sqlx::query_scalar!(
+     |  _______________________^
+1202 | |         r#"
+1203 | |         SELECT COUNT(*) FROM approvals
+1204 | |         WHERE ($1::approval_status IS NULL OR status = $1)
+1205 | |         "#,
+1206 | |         status_opt as Option<ApprovalStatus>,
+1207 | |     )
+     | |_____^
+     |
+     = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_scalar` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+    --> policy-engine\src\main.rs:1223:27
+     |
+1223 |       let approvals = match sqlx::query_as!(
+     |  ___________________________^
+1224 | |         Approval,
+1225 | |         r#"
+1226 | |         SELECT
+...    |
+1245 | |         offset as i64,
+1246 | |     )
+     | |_____^
+     |
+     = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_as` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+    --> policy-engine\src\main.rs:1324:26
+     |
+1324 |       let approval = match sqlx::query_as!(
+     |  __________________________^
+1325 | |         Approval,
+1326 | |         r#"
+1327 | |         SELECT
+...    |
+1342 | |         id
+1343 | |     )
+     | |_____^
+     |
+     = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_as` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+    --> policy-engine\src\main.rs:1400:25
+     |
+1400 |       let updated = match sqlx::query_as!(
+     |  _________________________^
+1401 | |         Approval,
+1402 | |         r#"
+1403 | |         UPDATE approvals
+...    |
+1424 | |         now,
+1425 | |     )
+     | |_____^
+     |
+     = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_as` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+    --> policy-engine\src\main.rs:1483:26
+     |
+1483 |       let approval = match sqlx::query_as!(
+     |  __________________________^
+1484 | |         Approval,
+1485 | |         r#"
+1486 | |         SELECT
+...    |
+1501 | |         id
+1502 | |     )
+     | |_____^
+     |
+     = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_as` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+    --> policy-engine\src\main.rs:1559:25
+     |
+1559 |       let updated = match sqlx::query_as!(
+     |  _________________________^
+1560 | |         Approval,
+1561 | |         r#"
+1562 | |         UPDATE approvals
+...    |
+1584 | |         req.reason,
+1585 | |     )
+     | |_____^
+     |
+     = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_as` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+    --> policy-engine\src\main.rs:1976:18
+     |
+1976 |       let policy = sqlx::query_as!(
+     |  __________________^
+1977 | |         Policy,
+1978 | |         r#"
+1979 | |         UPDATE policies
+...    |
+1994 | |         now,
+1995 | |     )
+     | |_____^
+     |
+     = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_as` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+    --> policy-engine\src\main.rs:2007:20
+     |
+2007 |       let policies = sqlx::query!(
+     |  ____________________^
+2008 | |         r#"
+2009 | |         SELECT id, name, rego_source
+2010 | |         FROM policies
+2011 | |         WHERE is_active = true
+2012 | |         "#,
+2013 | |     )
+     | |_____^
+     |
+     = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unused imports: `CredentialType` and `IdentityType`
+  --> policy-engine\src\main.rs:19:26
+   |
+19 |     CreatePolicyRequest, CredentialType, Decision, EvaluatedPolicy, EventType, GuardRailError,
+   |                          ^^^^^^^^^^^^^^
+20 |     IdentityType, PaginatedResponse, Policy, PolicyDecision, Result, AUTHENTICATED_ORG_ID_HEADER,
+   |     ^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `identity-service` (bin "identity-service") generated 2 warnings
+error: could not compile `identity-service` (bin "identity-service") due to 7 previous errors; 2 warnings emitted
+warning: build failed, waiting for other jobs to finish...
+warning: `movement-ledger` (bin "movement-ledger") generated 1 warning
+error: could not compile `movement-ledger` (bin "movement-ledger") due to 13 previous errors; 1 warning emitted
+error: could not compile `api-gateway` (bin "api-gateway") due to 6 previous errors
+warning: `policy-engine` (bin "policy-engine") generated 1 warning
+error: could not compile `policy-engine` (bin "policy-engine") due to 14 previous errors; 1 warning emitted
+error: error communicating with database: No such host is known. (os error 11001)
+   --> chain-anchor\src\main.rs:639:18
+    |
+639 |       let events = sqlx::query!(
+    |  __________________^
+640 | |         r#"
+641 | |         SELECT id, sequence_number, event_hash
+642 | |         FROM movement_events
+...   |
+647 | |         max_events as i64,
+648 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> chain-anchor\src\main.rs:678:5
+    |
+678 | /     sqlx::query!(
+679 | |         r#"
+680 | |         INSERT INTO anchor_batches (id, merkle_root, start_sequence, end_sequence, event_count, status, created_at)
+681 | |         VALUES ($1, $2, $3, $4, $5, 'PENDING'::anchor_status, $6)
+...   |
+688 | |         now,
+689 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> chain-anchor\src\main.rs:694:5
+    |
+694 | /     sqlx::query!(
+695 | |         "UPDATE anchor_batches SET status = 'ANCHORING'::anchor_status WHERE id = $1",
+696 | |         batch_id,
+697 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> chain-anchor\src\main.rs:789:13
+    |
+789 | /             sqlx::query!(
+790 | |                 "UPDATE movement_events SET anchor_batch_id = $1 WHERE id = $2",
+791 | |                 batch_id,
+792 | |                 event_id,
+793 | |             )
+    | |_____________^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> chain-anchor\src\main.rs:817:24
+    |
+817 |       let pending: i64 = sqlx::query_scalar!(
+    |  ________________________^
+818 | |         "SELECT COUNT(*) as \"count!\" FROM anchor_batches WHERE status = 'PENDING'"
+819 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_scalar` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> chain-anchor\src\main.rs:966:22
+    |
+966 |     let total: i64 = sqlx::query_scalar!("SELECT COUNT(*) as \"count!\" FROM anchor_batches")
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_scalar` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> chain-anchor\src\main.rs:970:26
+    |
+970 |       let confirmed: i64 = sqlx::query_scalar!(
+    |  __________________________^
+971 | |         "SELECT COUNT(*) as \"count!\" FROM anchor_batches WHERE status = 'CONFIRMED'"
+972 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_scalar` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> chain-anchor\src\main.rs:976:24
+    |
+976 |       let pending: i64 = sqlx::query_scalar!(
+    |  ________________________^
+977 | |         "SELECT COUNT(*) as \"count!\" FROM anchor_batches WHERE status IN ('PENDING', 'ANCHORING')"
+978 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_scalar` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> chain-anchor\src\main.rs:982:23
+    |
+982 |       let failed: i64 = sqlx::query_scalar!(
+    |  _______________________^
+983 | |         "SELECT COUNT(*) as \"count!\" FROM anchor_batches WHERE status = 'FAILED'"
+984 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_scalar` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> chain-anchor\src\main.rs:988:29
+    |
+988 |       let total_events: i64 = sqlx::query_scalar!(
+    |  _____________________________^
+989 | |         "SELECT COALESCE(SUM(event_count), 0) as \"sum!\" FROM anchor_batches WHERE status = 'CONFIRMED'"
+990 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_scalar` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+   --> chain-anchor\src\main.rs:994:23
+    |
+994 |       let last_anchor = sqlx::query_scalar!(
+    |  _______________________^
+995 | |         "SELECT MAX(anchored_at) FROM anchor_batches WHERE status = 'CONFIRMED'"
+996 | |     )
+    | |_____^
+    |
+    = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_scalar` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+    --> chain-anchor\src\main.rs:1043:19
+     |
+1043 |       let batches = sqlx::query_as!(
+     |  ___________________^
+1044 | |         AnchorBatch,
+1045 | |         r#"
+1046 | |         SELECT id,
+...    |
+1065 | |         status_filter,
+1066 | |     )
+     | |_____^
+     |
+     = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_as` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+    --> chain-anchor\src\main.rs:1070:22
+     |
+1070 |       let total: i64 = sqlx::query_scalar!(
+     |  ______________________^
+1071 | |         r#"
+1072 | |         SELECT COUNT(*) as "count!"
+1073 | |         FROM anchor_batches
+...    |
+1076 | |         status_filter,
+1077 | |     )
+     | |_____^
+     |
+     = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_scalar` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+    --> chain-anchor\src\main.rs:1102:17
+     |
+1102 |       let batch = sqlx::query_as!(
+     |  _________________^
+1103 | |         AnchorBatch,
+1104 | |         r#"
+1105 | |         SELECT id,
+...    |
+1120 | |         id,
+1121 | |     )
+     | |_____^
+     |
+     = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_as` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+    --> chain-anchor\src\main.rs:1127:18
+     |
+1127 |       let events = sqlx::query!(
+     |  __________________^
+1128 | |         "SELECT event_hash FROM movement_events WHERE anchor_batch_id = $1 ORDER BY sequence_number",
+1129 | |         id,
+1130 | |     )
+     | |_____^
+     |
+     = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+    --> chain-anchor\src\main.rs:1204:17
+     |
+1204 |       let batch = sqlx::query!(
+     |  _________________^
+1205 | |         r#"
+1206 | |         SELECT id, merkle_root
+1207 | |         FROM anchor_batches
+...    |
+1210 | |         req.batch_id,
+1211 | |     )
+     | |_____^
+     |
+     = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+    --> chain-anchor\src\main.rs:1279:27
+     |
+1279 |       let identity_exists = sqlx::query_scalar!(
+     |  ___________________________^
+1280 | |         r#"
+1281 | |         SELECT id
+1282 | |         FROM identities
+...    |
+1285 | |         req.agent_id,
+1286 | |     )
+     | |_____^
+     |
+     = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_scalar` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+    --> chain-anchor\src\main.rs:1348:27
+     |
+1348 |       let identity_exists = sqlx::query_scalar!(
+     |  ___________________________^
+1349 | |         r#"
+1350 | |         SELECT id
+1351 | |         FROM identities
+...    |
+1354 | |         agent_id,
+1355 | |     )
+     | |_____^
+     |
+     = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query_scalar` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+    --> chain-anchor\src\main.rs:1402:17
+     |
+1402 |       let batch = sqlx::query!(
+     |  _________________^
+1403 | |         r#"
+1404 | |         SELECT id, merkle_root, event_count, status::text as "status!"
+1405 | |         FROM anchor_batches
+...    |
+1408 | |         id,
+1409 | |     )
+     | |_____^
+     |
+     = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: error communicating with database: No such host is known. (os error 11001)
+    --> chain-anchor\src\main.rs:1421:5
+     |
+1421 | /     sqlx::query!(
+1422 | |         "UPDATE anchor_batches SET status = 'ANCHORING'::anchor_status WHERE id = $1",
+1423 | |         id,
+1424 | |     )
+     | |_____^
+     |
+     = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unused import: `DateTime`
+  --> chain-anchor\src\main.rs:15:14
+   |
+15 | use chrono::{DateTime, Utc};
+   |              ^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `chain-anchor` (bin "chain-anchor") generated 1 warning
+error: could not compile `chain-anchor` (bin "chain-anchor") due to 20 previous errors; 1 warning emitted

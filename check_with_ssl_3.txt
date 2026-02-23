@@ -1,0 +1,187 @@
+   Compiling openssl-sys v0.9.111
+    Checking console v0.15.11
+   Compiling toml_edit v0.22.27
+    Checking solana-rayon-threadlimit v2.3.13
+    Checking dlopen2 v0.5.0
+   Compiling cargo_metadata v0.18.1
+   Compiling solana-perf v2.3.13
+    Checking ark-serialize v0.4.2
+warning: openssl-sys@0.9.111: expando.c
+error: failed to run custom build command for `openssl-sys v0.9.111`
+note: To improve backtraces for build dependencies, set the CARGO_PROFILE_DEV_BUILD_OVERRIDE_DEBUG=true environment variable to enable debug information generation.
+
+Caused by:
+  process didn't exit successfully: `C:\Users\tyler\Desktop\guardrail\target\debug\build\openssl-sys-fead1f7bc3e3113e\build-script-main` (exit code: 101)
+  --- stdout
+  cargo:rustc-check-cfg=cfg(osslconf, values("OPENSSL_NO_OCB", "OPENSSL_NO_SM4", "OPENSSL_NO_SEED", "OPENSSL_NO_CHACHA", "OPENSSL_NO_CAST", "OPENSSL_NO_IDEA", "OPENSSL_NO_CAMELLIA", "OPENSSL_NO_RC4", "OPENSSL_NO_BF", "OPENSSL_NO_PSK", "OPENSSL_NO_DEPRECATED_3_0", "OPENSSL_NO_SCRYPT", "OPENSSL_NO_SM3", "OPENSSL_NO_RMD160", "OPENSSL_NO_EC2M", "OPENSSL_NO_OCSP", "OPENSSL_NO_CMS", "OPENSSL_NO_COMP", "OPENSSL_NO_SOCK", "OPENSSL_NO_STDIO", "OPENSSL_NO_EC", "OPENSSL_NO_SSL3_METHOD", "OPENSSL_NO_KRB5", "OPENSSL_NO_TLSEXT", "OPENSSL_NO_SRP", "OPENSSL_NO_SRTP", "OPENSSL_NO_RFC3779", "OPENSSL_NO_SHA", "OPENSSL_NO_NEXTPROTONEG", "OPENSSL_NO_ENGINE", "OPENSSL_NO_BUF_FREELISTS", "OPENSSL_NO_RC2"))
+  cargo:rustc-check-cfg=cfg(openssl)
+  cargo:rustc-check-cfg=cfg(libressl)
+  cargo:rustc-check-cfg=cfg(boringssl)
+  cargo:rustc-check-cfg=cfg(awslc)
+  cargo:rustc-check-cfg=cfg(libressl250)
+  cargo:rustc-check-cfg=cfg(libressl251)
+  cargo:rustc-check-cfg=cfg(libressl252)
+  cargo:rustc-check-cfg=cfg(libressl261)
+  cargo:rustc-check-cfg=cfg(libressl270)
+  cargo:rustc-check-cfg=cfg(libressl271)
+  cargo:rustc-check-cfg=cfg(libressl273)
+  cargo:rustc-check-cfg=cfg(libressl280)
+  cargo:rustc-check-cfg=cfg(libressl281)
+  cargo:rustc-check-cfg=cfg(libressl291)
+  cargo:rustc-check-cfg=cfg(libressl310)
+  cargo:rustc-check-cfg=cfg(libressl321)
+  cargo:rustc-check-cfg=cfg(libressl332)
+  cargo:rustc-check-cfg=cfg(libressl340)
+  cargo:rustc-check-cfg=cfg(libressl350)
+  cargo:rustc-check-cfg=cfg(libressl360)
+  cargo:rustc-check-cfg=cfg(libressl361)
+  cargo:rustc-check-cfg=cfg(libressl370)
+  cargo:rustc-check-cfg=cfg(libressl380)
+  cargo:rustc-check-cfg=cfg(libressl381)
+  cargo:rustc-check-cfg=cfg(libressl382)
+  cargo:rustc-check-cfg=cfg(libressl390)
+  cargo:rustc-check-cfg=cfg(libressl400)
+  cargo:rustc-check-cfg=cfg(libressl410)
+  cargo:rustc-check-cfg=cfg(libressl420)
+  cargo:rustc-check-cfg=cfg(ossl101)
+  cargo:rustc-check-cfg=cfg(ossl102)
+  cargo:rustc-check-cfg=cfg(ossl102f)
+  cargo:rustc-check-cfg=cfg(ossl102h)
+  cargo:rustc-check-cfg=cfg(ossl110)
+  cargo:rustc-check-cfg=cfg(ossl110f)
+  cargo:rustc-check-cfg=cfg(ossl110g)
+  cargo:rustc-check-cfg=cfg(ossl110h)
+  cargo:rustc-check-cfg=cfg(ossl111)
+  cargo:rustc-check-cfg=cfg(ossl111b)
+  cargo:rustc-check-cfg=cfg(ossl111c)
+  cargo:rustc-check-cfg=cfg(ossl111d)
+  cargo:rustc-check-cfg=cfg(ossl300)
+  cargo:rustc-check-cfg=cfg(ossl310)
+  cargo:rustc-check-cfg=cfg(ossl320)
+  cargo:rustc-check-cfg=cfg(ossl330)
+  cargo:rustc-check-cfg=cfg(ossl340)
+  cargo:rerun-if-env-changed=X86_64_PC_WINDOWS_MSVC_OPENSSL_LIB_DIR
+  X86_64_PC_WINDOWS_MSVC_OPENSSL_LIB_DIR unset
+  cargo:rerun-if-env-changed=OPENSSL_LIB_DIR
+  OPENSSL_LIB_DIR = C:\Program Files\OpenSSL-Win64\lib\VC
+  cargo:rerun-if-env-changed=X86_64_PC_WINDOWS_MSVC_OPENSSL_INCLUDE_DIR
+  X86_64_PC_WINDOWS_MSVC_OPENSSL_INCLUDE_DIR unset
+  cargo:rerun-if-env-changed=OPENSSL_INCLUDE_DIR
+  OPENSSL_INCLUDE_DIR unset
+  cargo:rerun-if-env-changed=X86_64_PC_WINDOWS_MSVC_OPENSSL_DIR
+  X86_64_PC_WINDOWS_MSVC_OPENSSL_DIR unset
+  cargo:rerun-if-env-changed=OPENSSL_DIR
+  OPENSSL_DIR = C:\Program Files\OpenSSL-Win64
+  cargo:rerun-if-changed=C:\Program Files\OpenSSL-Win64\include\openssl
+  cargo:rustc-link-search=native=C:\Program Files\OpenSSL-Win64\lib\VC
+  cargo:include=C:\Program Files\OpenSSL-Win64\include
+  cargo:rerun-if-changed=build/expando.c
+  OPT_LEVEL = Some(0)
+  OUT_DIR = Some(C:\Users\tyler\Desktop\guardrail\target\debug\build\openssl-sys-9b5b63fea201d24a\out)
+  TARGET = Some(x86_64-pc-windows-msvc)
+  CARGO_ENCODED_RUSTFLAGS = Some()
+  cargo:rerun-if-env-changed=VCINSTALLDIR
+  VCINSTALLDIR = None
+  cargo:rerun-if-env-changed=VSTEL_MSBuildProjectFullPath
+  VSTEL_MSBuildProjectFullPath = None
+  cargo:rerun-if-env-changed=VCToolsVersion
+  VCToolsVersion = None
+  cargo:rerun-if-env-changed=VSCMD_ARG_VCVARS_SPECTRE
+  VSCMD_ARG_VCVARS_SPECTRE = None
+  cargo:rerun-if-env-changed=WindowsSdkDir
+  WindowsSdkDir = None
+  cargo:rerun-if-env-changed=WindowsSDKVersion
+  WindowsSDKVersion = None
+  cargo:rerun-if-env-changed=LIB
+  LIB = None
+  PATH = Some(C:\Users\tyler\Desktop\guardrail\target\debug\deps;C:\Users\tyler\Desktop\guardrail\target\debug;C:\Program Files\Rust stable MSVC 1.91\lib\rustlib\x86_64-pc-windows-msvc\lib;C:\Program Files\WindowsApps\Microsoft.PowerShell_7.5.4.0_x64__8wekyb3d8bbwe;C:\Users\tyler\AppData\Local\cloud-code\installer\google-cloud-sdk\bin;C:\Python314\Scripts\;C:\Python314\;C:\WINDOWS\system32;C:\WINDOWS;C:\WINDOWS\System32\Wbem;C:\WINDOWS\System32\WindowsPowerShell\v1.0\;C:\ProgramData\chocolatey\bin;C:\Program Files\nodejs\;C:\Program Files\Git\cmd;C:\Program Files\Rust stable MSVC 1.91\bin;C:\Program Files\OpenSSL-Win64\bin;C:\Program Files\dotnet\;C:\Program Files (x86)\cloudflared\;C:\Program Files (x86)\IncrediBuild;C:\Program Files (x86)\Windows Kits\10\Windows Performance Toolkit\;C:\Program Files (x86)\Yarn\bin\;C:\Program Files\Cloudflare\Cloudflare WARP\;C:\Program Files\cursor\resources\app\bin;C:\Program Files\Docker\Docker\resources\bin;C:\Python314\Scripts\;C:\Python314\;C:\WINDOWS\system32;C:\WINDOWS;C:\WINDOWS\System32\Wbem;C:\WINDOWS\System32\WindowsPowerShell\v1.0\;C:\WINDOWS\System32\OpenSSH\;C:\ProgramData\chocolatey\bin;C:\Program Files\nodejs\;C:\Program Files\Git\cmd;C:\Program Files\Rust stable MSVC 1.91\bin;C:\Program Files\OpenSSL-Win64\bin;C:\Program Files\dotnet\;C:\Program Files (x86)\cloudflared\;C:\Program Files\Docker\Docker\resources\bin;C:\Program Files (x86)\IncrediBuild;C:\Program Files (x86)\Windows Kits\10\Windows Performance Toolkit\;C:\Program Files (x86)\Gpg4win\..\GnuPG\bin;C:\Program Files\Cloudflare\Cloudflare WARP\;C:\Users\tyler\.cargo\bin;C:\Users\tyler\AppData\Local\Programs\Python\Python311\Scripts\;C:\Users\tyler\AppData\Local\Programs\Python\Python311\;C:\Users\tyler\AppData\Local\Microsoft\WindowsApps;C:\Users\tyler\AppData\Local\Programs\Microsoft VS Code\bin;C:\Users\tyler\AppData\Roaming\npm;C:\Users\tyler\.dotnet\tools;C:\Users\tyler\AppData\Local\GitHubDesktop\bin;C:\Users\tyler\AppData\Roaming\Python\Python314\Scripts;C:\Users\tyler\AppData\Local\Yarn\bin;C:\Users\tyler\AppData\Local\Google\Cloud SDK\google-cloud-sdk\bin;C:\Users\tyler\AppData\Local\Programs\Antigravity\bin;C:\Users\tyler\AppData\Local\Programs\Azure Dev CLI\;c:\Users\tyler\.antigravity\extensions\ms-python.debugpy-2025.18.0-win32-x64\bundled\scripts\noConfigScripts)
+  cargo:rerun-if-env-changed=INCLUDE
+  INCLUDE = None
+  HOST = Some(x86_64-pc-windows-msvc)
+  cargo:rerun-if-env-changed=CC_x86_64-pc-windows-msvc
+  CC_x86_64-pc-windows-msvc = None
+  cargo:rerun-if-env-changed=CC_x86_64_pc_windows_msvc
+  CC_x86_64_pc_windows_msvc = None
+  cargo:rerun-if-env-changed=HOST_CC
+  HOST_CC = None
+  cargo:rerun-if-env-changed=CC
+  CC = None
+  cargo:rerun-if-env-changed=CRATE_CC_NO_DEFAULTS
+  CRATE_CC_NO_DEFAULTS = None
+  CARGO_CFG_TARGET_FEATURE = Some(cmpxchg16b,fxsr,sse,sse2,sse3)
+  DEBUG = Some(true)
+  cargo:rerun-if-env-changed=CFLAGS
+  CFLAGS = None
+  cargo:rerun-if-env-changed=HOST_CFLAGS
+  HOST_CFLAGS = None
+  cargo:rerun-if-env-changed=CFLAGS_x86_64_pc_windows_msvc
+  CFLAGS_x86_64_pc_windows_msvc = None
+  cargo:rerun-if-env-changed=CFLAGS_x86_64-pc-windows-msvc
+  CFLAGS_x86_64-pc-windows-msvc = None
+  cargo:rerun-if-env-changed=CC_ENABLE_DEBUG_OUTPUT
+  cargo:warning=expando.c
+  version: 3_6_0
+  cargo:rustc-cfg=osslconf="OPENSSL_NO_SSL3_METHOD"
+  cargo:conf=OPENSSL_NO_SSL3_METHOD
+  cargo:rustc-cfg=openssl
+  cargo:rustc-cfg=ossl101
+  cargo:rustc-cfg=ossl102
+  cargo:rustc-cfg=ossl102f
+  cargo:rustc-cfg=ossl102h
+  cargo:rustc-cfg=ossl110
+  cargo:rustc-cfg=ossl110f
+  cargo:rustc-cfg=ossl110g
+  cargo:rustc-cfg=ossl110h
+  cargo:rustc-cfg=ossl111
+  cargo:rustc-cfg=ossl111b
+  cargo:rustc-cfg=ossl111c
+  cargo:rustc-cfg=ossl111d
+  cargo:rustc-cfg=ossl300
+  cargo:rustc-cfg=ossl320
+  cargo:rustc-cfg=ossl330
+  cargo:rustc-cfg=ossl340
+  cargo:rustc-cfg=ossl350
+  cargo:version_number=30600000
+  cargo:rerun-if-env-changed=X86_64_PC_WINDOWS_MSVC_OPENSSL_LIBS
+  X86_64_PC_WINDOWS_MSVC_OPENSSL_LIBS unset
+  cargo:rerun-if-env-changed=OPENSSL_LIBS
+  OPENSSL_LIBS unset
+  cargo:rerun-if-env-changed=X86_64_PC_WINDOWS_MSVC_OPENSSL_STATIC
+  X86_64_PC_WINDOWS_MSVC_OPENSSL_STATIC unset
+  cargo:rerun-if-env-changed=OPENSSL_STATIC
+  OPENSSL_STATIC unset
+
+  --- stderr
+
+  thread 'main' (11380) panicked at C:\Users\tyler\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\openssl-sys-0.9.111\build\main.rs:544:13:
+  OpenSSL libdir at `["C:\\Program Files\\OpenSSL-Win64\\lib\\VC"]` does not contain the required files to either statically or dynamically link OpenSSL
+  stack backtrace:
+     0: std::panicking::panic_handler
+               at /rustc/ed61e7d7e242494fb7057f2657300d9e77bb4fcb/library\std\src\panicking.rs:698
+     1: core::panicking::panic_fmt
+               at /rustc/ed61e7d7e242494fb7057f2657300d9e77bb4fcb/library\core\src\panicking.rs:75
+     2: __ImageBase
+     3: build_script_main::main
+     4: core::ops::function::FnOnce::call_once
+     5: std::rt::lang_start::{{closure}}
+     6: std::rt::lang_start::{{closure}}
+     7: std::rt::lang_start_internal::closure$0
+               at /rustc/ed61e7d7e242494fb7057f2657300d9e77bb4fcb/library\std\src\rt.rs:175
+     8: std::panicking::catch_unwind::do_call
+               at /rustc/ed61e7d7e242494fb7057f2657300d9e77bb4fcb/library\std\src\panicking.rs:590
+     9: std::panicking::catch_unwind
+               at /rustc/ed61e7d7e242494fb7057f2657300d9e77bb4fcb/library\std\src\panicking.rs:553
+    10: std::panic::catch_unwind
+               at /rustc/ed61e7d7e242494fb7057f2657300d9e77bb4fcb/library\std\src\panic.rs:359
+    11: std::rt::lang_start_internal
+               at /rustc/ed61e7d7e242494fb7057f2657300d9e77bb4fcb/library\std\src\rt.rs:171
+    12: std::rt::lang_start
+    13: main
+    14: invoke_main
+               at D:\a\_work\1\s\src\vctools\crt\vcstartup\src\startup\exe_common.inl:78
+    15: __scrt_common_main_seh
+               at D:\a\_work\1\s\src\vctools\crt\vcstartup\src\startup\exe_common.inl:288
+    16: BaseThreadInitThunk
+    17: RtlUserThreadStart
+  note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+warning: build failed, waiting for other jobs to finish...

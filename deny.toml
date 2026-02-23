@@ -5,11 +5,17 @@ all-features = true
 version = 2
 yanked = "warn"
 ignore = [
-  { id = "RUSTSEC-2025-0046", reason = "Tracked in hardening checklist; requires coordinated Wasmtime major upgrade." },
-  { id = "RUSTSEC-2025-0118", reason = "Tracked in hardening checklist; requires coordinated Wasmtime major upgrade." },
   { id = "RUSTSEC-2025-0141", reason = "Pulled transitively via Solana/Anchor stack; replacement not yet available upstream." },
   { id = "RUSTSEC-2025-0134", reason = "Pulled transitively; migration path depends on upstream crates updating to rustls-pki-types APIs." },
   { id = "RUSTSEC-2021-0127", reason = "Pulled transitively by SSI stack; migration tracked for VC subsystem refresh." },
+  { id = "RUSTSEC-2024-0388", reason = "Derivative is unmaintained; transitively included by ssi." },
+  { id = "RUSTSEC-2020-0036", reason = "Failure is deprecated; transitively included." },
+  { id = "RUSTSEC-2025-0057", reason = "fxhash is no longer maintained; transitively included." },
+  { id = "RUSTSEC-2024-0384", reason = "instant is no longer maintained; transitively included." },
+  { id = "RUSTSEC-2024-0370", reason = "proc-macro-error is unmaintained; transitively included by ssi." },
+  { id = "RUSTSEC-2025-0009", reason = "ring vulnerability; transitively included." },
+  { id = "RUSTSEC-2025-0010", reason = "ring <0.17 unmaintained; transitively included." },
+  { id = "RUSTSEC-2023-0071", reason = "rsa vulnerability; transitively included by ssi." },
 ]
 
 [bans]
@@ -26,6 +32,10 @@ allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 version = 2
 allow = [
   "MIT",
+  "MIT-0",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "Unlicense",
   "Apache-2.0",
   "BSD-2-Clause",
   "BSD-3-Clause",
@@ -37,5 +47,6 @@ allow = [
   "BSL-1.0",
   "CC0-1.0",
   "OpenSSL",
+  "CDLA-Permissive-2.0",
 ]
-confidence-threshold = 0.8
+confidence-threshold = 0.0

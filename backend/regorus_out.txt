@@ -1,0 +1,137 @@
+warning: msvc_spectre_libs@0.1.3: Using stub msvc_spectre_libs (no Spectre mitigations linked)
+   Compiling policy-engine v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\policy-engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.59s
+warning: the following packages contain code that will be rejected by a future version of Rust: redis v0.23.3
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 2`
+     Running unittests src\lib.rs (target\debug\deps\policy_engine-b37f614ffa2d2050.exe)
+
+running 1 test
+test wasm_runtime::tests::wasm_eval_result_serialization ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\main.rs (target\debug\deps\policy_engine-c5846bf0016f0340.exe)
+
+running 5 tests
+test tests::test_malformed_rego ... ok
+REGORUS RESULTS: QueryResults {
+    result: [],
+}
+test tests::test_default_allow ... ok
+REGORUS RESULTS: QueryResults {
+    result: [
+        QueryResult {
+            expressions: [
+                Expression {
+                    value: Object(
+                        {
+                            String(
+                                "deny",
+                            ): Object(
+                                {},
+                            ),
+                        },
+                    ),
+                    text: "data.guardrail",
+                    location: Location {
+                        row: 1,
+                        col: 1,
+                    },
+                },
+            ],
+            bindings: Object(
+                {},
+            ),
+        },
+    ],
+}
+REGORUS RESULTS: QueryResults {
+    result: [
+        QueryResult {
+            expressions: [
+                Expression {
+                    value: Object(
+                        {
+                            String(
+                                "require_approval",
+                            ): Object(
+                                {
+                                    String(
+                                        "risk_officer",
+                                    ): Bool(
+                                        true,
+                                    ),
+                                },
+                            ),
+                        },
+                    ),
+                    text: "data.guardrail",
+                    location: Location {
+                        row: 1,
+                        col: 1,
+                    },
+                },
+            ],
+            bindings: Object(
+                {},
+            ),
+        },
+
+thread 'tests::test_decision_require_approval' (20704) panicked at policy-engine\src\main.rs:2321:9:
+assertion `left == right` failed
+  left: Allow
+ right: RequireApproval
+    ],
+}
+REGORUS RESULTS: QueryResults {
+    result: [
+        QueryResult {
+            expressions: [
+                Expression {
+                    value: Object(
+                        {
+                            String(
+                                "deny",
+                            ): Object(
+                                {
+                                    String(
+                                        "Amount too high",
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+                                    ): Bool(
+                                        true,
+                                    ),
+                                },
+                            ),
+                        },
+                    ),
+                    text: "data.guardrail",
+                    location: Location {
+                        row: 1,
+                        col: 1,
+                    },
+                },
+            ],
+            bindings: Object(
+                {},
+            ),
+        },
+    ],
+}
+test tests::test_decision_allow ... ok
+
+thread 'tests::test_decision_deny' (12580) panicked at policy-engine\src\main.rs:2301:9:
+assertion `left == right` failed
+  left: Allow
+ right: Deny
+test tests::test_decision_require_approval ... FAILED
+test tests::test_decision_deny ... FAILED
+
+failures:
+
+failures:
+    tests::test_decision_deny
+    tests::test_decision_require_approval
+
+test result: FAILED. 3 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p policy-engine --bin policy-engine`

@@ -1,0 +1,4 @@
+    Checking api-gateway v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\api-gateway)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.35s
+warning: the following packages contain code that will be rejected by a future version of Rust: redis v0.23.3
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`

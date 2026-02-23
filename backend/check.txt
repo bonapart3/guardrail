@@ -1,0 +1,38 @@
+warning: variable does not need to be mutable
+    --> api-gateway\src\main.rs:1660:13
+     |
+1660 | ...et mut headers = ...
+     |       ----^^^^^^^
+     |       |
+     |       help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `api-gateway` (bin "api-gateway" test) generated 1 warning (run `cargo fix --bin "api-gateway" --tests` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.24s
+warning: the following packages contain code that will be rejected by a future version of Rust: redis v0.23.3
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 2`
+     Running unittests src\main.rs (target\debug\deps\api_gateway-c4d2a61dd8f9d7a1.exe)
+
+running 1 test
+test auth_tests::test_jwt_wrong_secret ... FAILED
+
+failures:
+
+---- auth_tests::test_jwt_wrong_secret stdout ----
+
+thread 'auth_tests::test_jwt_wrong_secret' (4188) panicked at C:\Users\tyler\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\jsonwebtoken-10.3.0\src\crypto\mod.rs:124:40:
+
+Could not automatically determine the process-level CryptoProvider from jsonwebtoken crate features.
+Call CryptoProvider::install_default() before this point to select a provider manually, or make sure exactly one of the 'rust_crypto' and 'aws_lc_rs' features is enabled.
+See the documentation of the CryptoProvider type for more information.
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    auth_tests::test_jwt_wrong_secret
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p api-gateway --bin api-gateway`

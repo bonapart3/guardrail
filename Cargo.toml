@@ -42,9 +42,10 @@ hex = "0.4"
 
 # Blockchain
 ethers = { version = "2.0", features = ["rustls"] }
-solana-sdk = "3.0"
-solana-client = "3.1"
-anchor-client = "0.29"
+solana-sdk = "2.0.0"
+solana-client = "2.0.0"
+anchor-client = "0.30.1"
+# openssl = { version = "0.10", features = ["vendored"] }
 
 # OPA/Policy
 regorus = "0.9"  # Rust OPA implementation
@@ -65,7 +66,6 @@ config = "0.14"
 redis = { version = "0.23", features = ["tokio-comp"] }
 once_cell = "1.19"
 prometheus = "0.13"
-openssl = { version = "0.10", features = ["vendored"] }
 openssl-sys = { version = "0.9", features = ["vendored"] }
 ssi = { version = "0.15" }
 did-method-key = { version = "0.2" }

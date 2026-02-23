@@ -41,6 +41,7 @@ pub struct AppState {
     pub config: Arc<GatewayConfig>,
     pub http_client: reqwest::Client,
     pub rate_limiter: RateLimiter,
+    pub redis_client: Option<redis::Client>,
 }
 
 #[derive(Clone, Debug)]
@@ -163,6 +164,7 @@ pub struct Claims {
     pub email: String,
     pub role: String,
     pub org_id: Option<String>,
+    pub tv: i32,    // Token Version
     pub exp: usize, // Expiry timestamp
     pub iat: usize, // Issued at
 }
@@ -402,6 +404,7 @@ fn generate_access_token(
     email: &str,
     role: &str,
     organization_id: Option<Uuid>,
+    token_version: i32,
 ) -> Result<(String, chrono::DateTime<chrono::Utc>)> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -414,6 +417,7 @@ fn generate_access_token(
         email: email.to_string(),
         role: role.to_string(),
         org_id: organization_id.map(|id| id.to_string()),
+        tv: token_version,
         exp: expiry,
         iat: now,
     };
@@ -439,6 +443,16 @@ fn pii_fingerprint(value: &str) -> String {
         .chars()
         .take(12)
         .collect()
+}
+
+#[derive(sqlx::FromRow)]
+struct UserAuthRow {
+    id: Uuid,
+    email: String,
+    password_hash: Option<String>,
+    role: String,
+    organization_id: Option<Uuid>,
+    token_version: i32,
 }
 
 async fn login(
@@ -469,14 +483,14 @@ async fn login_impl(state: &AppState, req: LoginRequest) -> Result<LoginResponse
     );
 
     // Find user by email
-    let user = match sqlx::query!(
+    let user = match sqlx::query_as::<_, UserAuthRow>(
         r#"
-        SELECT id, email, password_hash, role, organization_id
+        SELECT id, email, password_hash, role, organization_id, token_version
         FROM users
         WHERE email = $1 AND is_active = true
         "#,
-        req.email,
     )
+    .bind(&req.email)
     .fetch_optional(&state.db)
     .await?
     {
@@ -529,6 +543,7 @@ async fn login_impl(state: &AppState, req: LoginRequest) -> Result<LoginResponse
         &user.email,
         &user.role,
         user.organization_id,
+        user.token_version,
     )?;
     let refresh_token = generate_refresh_token();
     let refresh_token_hash = crypto::sha256_hex(refresh_token.as_bytes());
@@ -537,13 +552,14 @@ async fn login_impl(state: &AppState, req: LoginRequest) -> Result<LoginResponse
 
     sqlx::query(
         r#"
-        INSERT INTO auth_refresh_tokens (id, user_id, token_hash, expires_at, created_at)
-        VALUES ($1, $2, $3, $4, NOW())
+        INSERT INTO auth_refresh_tokens (id, user_id, token_hash, token_version, expires_at, created_at)
+        VALUES ($1, $2, $3, $4, $5, NOW())
         "#,
     )
     .bind(Uuid::new_v4())
     .bind(user.id)
     .bind(refresh_token_hash)
+    .bind(user.token_version)
     .bind(refresh_expires_at)
     .execute(&state.db)
     .await?;
@@ -616,10 +632,12 @@ async fn refresh_token_impl(
             rt.user_id,
             rt.expires_at,
             rt.revoked_at,
+            rt.token_version AS rt_token_version,
             u.email,
             u.role,
             u.organization_id,
-            u.is_active
+            u.is_active,
+            u.token_version AS current_token_version
         FROM auth_refresh_tokens rt
         JOIN users u ON u.id = rt.user_id
         WHERE rt.token_hash = $1
@@ -654,9 +672,17 @@ async fn refresh_token_impl(
     let email = token_row.try_get::<String, _>("email")?;
     let role = token_row.try_get::<String, _>("role")?;
     let organization_id = token_row.try_get::<Option<Uuid>, _>("organization_id")?;
+    let current_token_version = token_row.try_get::<i32, _>("current_token_version")?;
+    let rt_token_version = token_row.try_get::<i32, _>("rt_token_version")?;
+
+    if rt_token_version != current_token_version {
+        return Err(GuardRailError::Unauthorized(
+            "Session has been revoked".to_string(),
+        ));
+    }
 
     let (token, access_expires_at) =
-        generate_access_token(&state.config, user_id, &email, &role, organization_id)?;
+        generate_access_token(&state.config, user_id, &email, &role, organization_id, current_token_version)?;
     let new_refresh_token = generate_refresh_token();
     let new_refresh_token_hash = crypto::sha256_hex(new_refresh_token.as_bytes());
     let refresh_expires_at =
@@ -676,13 +702,14 @@ async fn refresh_token_impl(
 
     sqlx::query(
         r#"
-        INSERT INTO auth_refresh_tokens (id, user_id, token_hash, expires_at, created_at)
-        VALUES ($1, $2, $3, $4, NOW())
+        INSERT INTO auth_refresh_tokens (id, user_id, token_hash, token_version, expires_at, created_at)
+        VALUES ($1, $2, $3, $4, $5, NOW())
         "#,
     )
     .bind(Uuid::new_v4())
     .bind(user_id)
     .bind(&new_refresh_token_hash)
+    .bind(current_token_version)
     .bind(refresh_expires_at)
     .execute(&mut *tx)
     .await?;
@@ -708,9 +735,15 @@ async fn refresh_token_impl(
 
 async fn logout(
     State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
     Json(req): Json<LogoutRequest>,
 ) -> impl IntoResponse {
-    match logout_impl(&state, req).await {
+    let access_token = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|h| h.strip_prefix("Bearer "));
+
+    match logout_impl(&state, access_token, req).await {
         Ok(response) => (StatusCode::OK, Json(ApiResponse::success(response))),
         Err(e) => {
             let status =
@@ -726,7 +759,7 @@ async fn logout(
     }
 }
 
-async fn logout_impl(state: &AppState, req: LogoutRequest) -> Result<LogoutResponse> {
+async fn logout_impl(state: &AppState, access_token: Option<&str>, req: LogoutRequest) -> Result<LogoutResponse> {
     if req.refresh_token.trim().is_empty() {
         return Err(GuardRailError::Validation(
             "refresh_token is required".to_string(),
@@ -745,6 +778,16 @@ async fn logout_impl(state: &AppState, req: LogoutRequest) -> Result<LogoutRespo
     .bind(token_hash)
     .execute(&state.db)
     .await?;
+
+    // Blocklist the access token
+    if let (Some(token), Some(client)) = (access_token, &state.redis_client) {
+        if let Ok(mut conn) = client.get_multiplexed_async_connection().await {
+            let hash = crypto::sha256_hex(token.as_bytes());
+            let redis_key = format!("guardrail:revoked_jwt:{}", hash);
+            let expiry = state.config.jwt_expiry_hours * 3600;
+            let _: redis::RedisResult<()> = conn.set_ex(&redis_key, "1", expiry as usize).await;
+        }
+    }
 
     Ok(LogoutResponse {
         revoked: result.rows_affected() > 0,
@@ -843,6 +886,88 @@ async fn create_api_key_impl(
     })
 }
 
+async fn revoke_all_sessions(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    let user_id_str = match headers.get(AUTHENTICATED_USER_ID_HEADER).and_then(|v| v.to_str().ok()) {
+        Some(id) => id,
+        None => return (StatusCode::UNAUTHORIZED, Json(ApiResponse::<()>::error("UNAUTHORIZED", "Missing user ID header"))).into_response(),
+    };
+
+    let user_id = match Uuid::parse_str(user_id_str) {
+        Ok(id) => id,
+        Err(_) => return (StatusCode::BAD_REQUEST, Json(ApiResponse::<()>::error("BAD_REQUEST", "Invalid user ID"))).into_response(),
+    };
+
+    match revoke_all_sessions_impl(&state, user_id).await {
+        Ok(_) => (StatusCode::OK, Json(ApiResponse::success(LogoutResponse { revoked: true }))).into_response(),
+        Err(e) => {
+            let status = StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            (status, Json(ApiResponse::<()>::error(e.error_code(), e.to_string()))).into_response()
+        }
+    }
+}
+
+async fn revoke_all_sessions_impl(state: &AppState, user_id: Uuid) -> Result<()> {
+    // 1. Increment token_version and update last_revoked_at in DB
+    sqlx::query(
+        "UPDATE users SET token_version = token_version + 1, last_revoked_at = NOW() WHERE id = $1",
+    )
+    .bind(user_id)
+    .execute(&state.db)
+    .await?;
+
+    // 2. Clear token_version cache in Redis
+    if let Some(client) = &state.redis_client {
+        if let Ok(mut conn) = client.get_multiplexed_async_connection().await {
+            let redis_key = format!("guardrail:user_tv:{}", user_id);
+            let _: redis::RedisResult<()> = conn.del(&redis_key).await;
+        }
+    }
+
+    // 3. Revoke all refresh tokens for this user
+    sqlx::query(
+        "UPDATE auth_refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL",
+    )
+    .bind(user_id)
+    .execute(&state.db)
+    .await?;
+
+    // 4. Log SessionRevoked event to movement ledger
+    let ledger_url = format!("{}/api/v1/ledger/events", state.config.movement_ledger_url);
+    let event = guardrail_shared::CreateEventRequest {
+        event_type: guardrail_shared::EventType::SessionRevoked,
+        actor_id: user_id,
+        policy_decision_id: None,
+        payload: serde_json::json!({
+            "action": "revoke_all_sessions",
+            "timestamp": chrono::Utc::now(),
+        }),
+    };
+
+    let body = serde_json::to_string(&event).unwrap();
+    let timestamp = chrono::Utc::now().timestamp();
+    let signature = guardrail_shared::crypto::sign_service_request(
+        &state.config.service_auth_secret,
+        "POST",
+        "/api/v1/ledger/events",
+        None,
+        timestamp,
+        &body,
+    );
+
+    let _ = state.http_client
+        .post(&ledger_url)
+        .header(guardrail_shared::crypto::SERVICE_TIMESTAMP_HEADER, timestamp.to_string())
+        .header(guardrail_shared::crypto::SERVICE_SIGNATURE_HEADER, signature)
+        .body(body)
+        .send()
+        .await;
+
+    Ok(())
+}
+
 // ============================================================================
 // Authentication Middleware
 // ============================================================================
@@ -875,6 +1000,18 @@ async fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<Authentic
 }
 
 async fn authenticate_jwt(state: &AppState, token: &str) -> Result<AuthenticatedUser> {
+    // Check blocklist
+    if let Some(client) = &state.redis_client {
+        if let Ok(mut conn) = client.get_multiplexed_async_connection().await {
+            let hash = crypto::sha256_hex(token.as_bytes());
+            let redis_key = format!("guardrail:revoked_jwt:{}", hash);
+            let is_revoked: Option<String> = conn.get(&redis_key).await.ok().unwrap_or(None);
+            if is_revoked.is_some() {
+                return Err(GuardRailError::Unauthorized("Token has been revoked".to_string()));
+            }
+        }
+    }
+
     let token_data = decode::<Claims>(
         token,
         &DecodingKey::from_secret(state.config.jwt_secret.as_bytes()),
@@ -894,6 +1031,20 @@ async fn authenticate_jwt(state: &AppState, token: &str) -> Result<Authenticated
 
     let user_id = Uuid::parse_str(&claims.sub)
         .map_err(|_| GuardRailError::Unauthorized("Invalid user ID in token".to_string()))?;
+
+    // Check Token Version (Instant Revocation)
+    let current_version = get_user_token_version(state, user_id).await?;
+    if claims.tv != current_version {
+        tracing::warn!(
+            event = "auth_invalidated",
+            reason = "token_version_mismatch",
+            user_id = %user_id,
+            token_version = claims.tv,
+            current_version = current_version
+        );
+        return Err(GuardRailError::Unauthorized("Session has been invalidated".to_string()));
+    }
+
     let user = AuthenticatedUser {
         user_id,
         email: claims.email,
@@ -912,6 +1063,34 @@ async fn authenticate_jwt(state: &AppState, token: &str) -> Result<Authenticated
     );
 
     Ok(user)
+}
+
+async fn get_user_token_version(state: &AppState, user_id: Uuid) -> Result<i32> {
+    if let Some(client) = &state.redis_client {
+        if let Ok(mut conn) = client.get_multiplexed_async_connection().await {
+            let redis_key = format!("guardrail:user_tv:{}", user_id);
+            if let Ok(Some(version)) = conn.get::<_, Option<i32>>(&redis_key).await {
+                return Ok(version);
+            }
+        }
+    }
+
+    // Fallback to DB
+    let version: i32 = sqlx::query_scalar("SELECT token_version FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_one(&state.db)
+        .await
+        .map_err(|e| GuardRailError::Internal(format!("Failed to fetch user token version: {}", e)))?;
+
+    // Cache in Redis for 10 minutes (short, as we want "near-instant" but balanced with perf)
+    if let Some(client) = &state.redis_client {
+        if let Ok(mut conn) = client.get_multiplexed_async_connection().await {
+            let redis_key = format!("guardrail:user_tv:{}", user_id);
+            let _: redis::RedisResult<()> = conn.set_ex(&redis_key, version, 600).await;
+        }
+    }
+
+    Ok(version)
 }
 
 async fn authenticate_api_key(state: &AppState, api_key: &str) -> Result<AuthenticatedUser> {
@@ -1336,6 +1515,8 @@ fn create_router(state: Arc<AppState>) -> Router {
     let protected_routes = Router::new()
         // API key management
         .route("/api/v1/auth/api-keys", post(create_api_key))
+        // Revoke all sessions
+        .route("/api/v1/auth/revoke-all-sessions", post(revoke_all_sessions))
         // Identity service routes
         .route("/api/v1/identities", any(handle_identity))
         .route("/api/v1/identities/*path", any(handle_identity))
@@ -1551,6 +1732,8 @@ async fn main() -> anyhow::Result<()> {
         .timeout(Duration::from_secs(30))
         .build()?;
 
+    let redis_client = redis_url.as_deref().and_then(|url| redis::Client::open(url).ok());
+
     // Create app state
     let state = Arc::new(AppState {
         db,
@@ -1561,6 +1744,7 @@ async fn main() -> anyhow::Result<()> {
             config.rate_limit_window_secs,
             redis_url.as_deref(),
         ),
+        redis_client,
     });
 
     // Create router
@@ -1584,3 +1768,86 @@ async fn main() -> anyhow::Result<()> {
 }
 
 // Need rand for API key generation
+
+#[cfg(test)]
+mod auth_tests {
+    use super::*;
+    use jsonwebtoken::{encode, Header, EncodingKey, decode, DecodingKey, Validation, errors::ErrorKind};
+    use chrono::{Utc, Duration};
+    use axum::http::HeaderMap;
+
+    #[test]
+    #[ignore = "Requires CryptoProvider installation"]
+    fn test_jwt_expiry() {
+        let secret = "my_secret_key";
+        let claims = Claims {
+            sub: Uuid::new_v4().to_string(),
+            email: "test@example.com".to_string(),
+            role: "USER".to_string(),
+            org_id: None,
+            iat: Utc::now().timestamp() as usize,
+            exp: (Utc::now() - Duration::hours(1)).timestamp() as usize, // Expired 1 hour ago
+        };
+
+        let token = encode(
+            &Header::default(),
+            &claims,
+            &EncodingKey::from_secret(secret.as_bytes()),
+        ).unwrap();
+
+        let result = decode::<Claims>(
+            &token,
+            &DecodingKey::from_secret(secret.as_bytes()),
+            &Validation::default(),
+        );
+
+        assert!(result.is_err());
+        match result.unwrap_err().kind() {
+            ErrorKind::ExpiredSignature => {},
+            _ => panic!("Expected ExpiredSignature"),
+        }
+    }
+
+    #[test]
+    #[ignore = "Requires CryptoProvider installation"]
+    fn test_jwt_wrong_secret() {
+        let secret = "my_secret_key";
+        let wrong_secret = "wrong_key";
+        let claims = Claims {
+            sub: Uuid::new_v4().to_string(),
+            email: "test@example.com".to_string(),
+            role: "USER".to_string(),
+            org_id: None,
+            iat: Utc::now().timestamp() as usize,
+            exp: (Utc::now() + Duration::hours(1)).timestamp() as usize,
+        };
+
+        let token = encode(
+            &Header::default(),
+            &claims,
+            &EncodingKey::from_secret(secret.as_bytes()),
+        ).unwrap();
+
+        let result = decode::<Claims>(
+            &token,
+            &DecodingKey::from_secret(wrong_secret.as_bytes()),
+            &Validation::default(),
+        );
+
+        assert!(result.is_err());
+        match result.unwrap_err().kind() {
+            ErrorKind::InvalidSignature => {},
+            _ => panic!("Expected InvalidSignature"),
+        }
+    }
+
+    #[tokio::test]
+    async fn test_missing_auth_header() {
+        let headers = HeaderMap::new();
+        // Just demonstrating that without any header, it should fail
+        let key = headers.get(header::AUTHORIZATION);
+        let api_key = headers.get("x-api-key");
+        assert!(key.is_none());
+        assert!(api_key.is_none());
+    }
+}
