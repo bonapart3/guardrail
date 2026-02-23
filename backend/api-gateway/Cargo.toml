@@ -19,7 +19,7 @@ tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 tower-http = { version = "0.6", features = ["cors", "trace", "limit"] }
 jsonwebtoken = "10"
-reqwest = { version = "0.12", default-features = false, features = ["json", "native-tls-vendored"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "native-tls-vendored"] }
 argon2 = "0.5"
 dotenvy = "0.15"
 hex = { workspace = true }
