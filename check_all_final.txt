@@ -1,4 +1,0 @@
-warning: msvc_spectre_libs@0.1.3: Using stub msvc_spectre_libs (no Spectre mitigations linked)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.35s
-warning: the following packages contain code that will be rejected by a future version of Rust: redis v0.23.3
-note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`

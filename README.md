@@ -21,6 +21,7 @@ with structured, human-readable reasons.
 AI agents and trading bots can execute faster than humans.
 
 If a bot:
+
 - exceeds withdrawal limits
 - sends funds to a new address
 - violates KYC tier rules
@@ -77,3 +78,11 @@ Just decision enforcement + audit trail.
 
 Use `docs/PRODUCTION_HARDENING_CHECKLIST.md` as the canonical running checklist and session memory file.
 Use `SECURITY_BEST_PRACTICES.md` as a summary and `SECURITY_HARDENING.md` as historical context.
+
+---
+
+## Audit Preparation
+
+Start here: [docs/AUDIT_HANDBOOK.md](docs/AUDIT_HANDBOOK.md) – single entry point for auditors.
+Threat model: [guardrail-threat-model.md](guardrail-threat-model.md)
+Hardening status: [docs/PRODUCTION_HARDENING_CHECKLIST.md](docs/PRODUCTION_HARDENING_CHECKLIST.md)

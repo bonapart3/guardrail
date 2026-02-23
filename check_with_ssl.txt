@@ -1,8 +1,0 @@
-error: failed to select a version for `solana-client`.
-    ... required by package `chain-anchor v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\chain-anchor)`
-versions that meet the requirements `^2.0.0` (locked to 2.3.13) are: 2.3.13
-
-package `chain-anchor` depends on `solana-client` with feature `rustls` but `solana-client` does not have that feature.
-
-
-failed to select a version for `solana-client` which could resolve this conflict
