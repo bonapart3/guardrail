@@ -63,7 +63,7 @@ dotenvy = "0.15"
 config = "0.14"
 
 # Security / infra
-redis = { version = "0.23", features = ["tokio-comp"] }
+redis = { version = "1.0", features = ["tokio-comp"] }
 once_cell = "1.19"
 prometheus = "0.13"
 openssl-sys = { version = "0.9", features = ["vendored"] }
