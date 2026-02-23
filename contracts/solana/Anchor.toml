@@ -3,13 +3,13 @@ seeds = false
 skip-lint = false
 
 [programs.localnet]
-guardrail = "GRDi1111111111111111111111111111111111111111"
+guardrail = "GRDr1aiLQJZyPjKLaJp8QcvC6Gug5JMPBgPGwHsXpump"
 
 [programs.devnet]
-guardrail = "GRDi1111111111111111111111111111111111111111"
+guardrail = "GRDr1aiLQJZyPjKLaJp8QcvC6Gug5JMPBgPGwHsXpump"
 
 [programs.mainnet]
-guardrail = "GRDi1111111111111111111111111111111111111111"
+guardrail = "GRDr1aiLQJZyPjKLaJp8QcvC6Gug5JMPBgPGwHsXpump"
 
 [registry]
 url = "https://api.apr.dev"

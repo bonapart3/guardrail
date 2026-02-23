@@ -1309,5 +1309,34 @@ mod tests {
         tampered_events[1].payload = json!({"amount": 10000}); // malicious change
         assert!(!verify_hash_chain(&tampered_events), "Tampered hash chain should be invalid");
     }
+
+    #[test]
+    fn test_merkle_proof_generation() {
+        use guardrail_shared::{compute_merkle_root, generate_merkle_proof, verify_merkle_proof, crypto::sha256_hex};
+        
+        let hashes = vec![
+            sha256_hex(b"event1"),
+            sha256_hex(b"event2"),
+            sha256_hex(b"event3"),
+            sha256_hex(b"event4"),
+            sha256_hex(b"event5"),
+        ];
+
+        let root = compute_merkle_root(&hashes).expect("Should compute root");
+        
+        for (i, hash) in hashes.iter().enumerate() {
+            let siblings = generate_merkle_proof(&hashes, i);
+            let proof = guardrail_shared::MerkleProof {
+                event_hash: hash.clone(),
+                siblings,
+                root: root.clone(),
+                anchor_batch_id: Uuid::new_v4(),
+                ethereum_tx_hash: None,
+                solana_tx_signature: None,
+            };
+            
+            assert!(verify_merkle_proof(&proof), "Proof verification failed for event {}", i);
+        }
+    }
 }
 

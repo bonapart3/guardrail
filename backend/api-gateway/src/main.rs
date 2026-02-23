@@ -1777,7 +1777,6 @@ mod auth_tests {
     use axum::http::HeaderMap;
 
     #[test]
-    #[ignore = "Requires CryptoProvider installation"]
     fn test_jwt_expiry() {
         let secret = "my_secret_key";
         let claims = Claims {
@@ -1809,7 +1808,6 @@ mod auth_tests {
     }
 
     #[test]
-    #[ignore = "Requires CryptoProvider installation"]
     fn test_jwt_wrong_secret() {
         let secret = "my_secret_key";
         let wrong_secret = "wrong_key";

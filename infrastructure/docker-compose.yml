@@ -174,8 +174,12 @@ services:
       SERVICE_AUTH_SECRET: ${SERVICE_AUTH_SECRET:-dev_service_auth_secret_change_in_production_32bytes}
       REQUEST_SIGNATURE_MAX_SKEW_SECS: ${REQUEST_SIGNATURE_MAX_SKEW_SECS:-300}
       # Blockchain RPC URLs (use testnets for development)
-      ETHEREUM_RPC_URL: ${ETHEREUM_RPC_URL:-}
+      ETHEREUM_RPC_URL: ${ETHEREUM_RPC_URL:-https://sepolia.infura.io/v3/YOUR_INFURA_KEY}
       SOLANA_RPC_URL: ${SOLANA_RPC_URL:-https://api.devnet.solana.com}
+      ETH_PRIVATE_KEY: ${ETH_PRIVATE_KEY:-0000000000000000000000000000000000000000000000000000000000000000}
+      SOLANA_KEYPAIR_PATH: /secrets/solana-keypair.json
+    volumes:
+      - ../secrets:/secrets:ro
     ports:
       - "127.0.0.1:3004:3004"
     user: "10001:10001"

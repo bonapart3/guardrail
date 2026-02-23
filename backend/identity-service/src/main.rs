@@ -884,3 +884,6 @@ fn resolve_service_auth_secret(runtime_env: &str) -> anyhow::Result<String> {
         _ => Ok(DEV_SERVICE_AUTH_SECRET_FALLBACK.to_string()),
     }
 }
+
+#[cfg(test)]
+mod tests;
