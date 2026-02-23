@@ -4,6 +4,9 @@
 
 pub mod wasm_runtime;
 
+#[cfg(test)]
+pub mod fuzz_tests;
+
 use guardrail_shared::{GuardRailError, Result};
 use serde_json::Value;
 
