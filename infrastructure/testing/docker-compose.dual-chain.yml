@@ -1,0 +1,34 @@
+version: '3.8'
+
+services:
+  solana-test-validator:
+    image: solanalabs/solana:v1.18.15
+    container_name: guardrail-solana-sim
+    ports:
+      - "8899:8899"
+      - "8900:8900"
+    command: >
+      solana-test-validator
+      --bpf-program GRDr1aiLQJZyPjKLaJp8QcvC6Gug5JMPBgPGwHsXpump /contracts/guardrail_anchor.so
+      --reset
+      --quiet
+    volumes:
+      - ../../target/deploy:/contracts
+
+  anvil-l2-sim:
+    image: ghcr.io/foundry-rs/foundry:latest
+    container_name: guardrail-anvil-sim
+    ports:
+      - "8545:8545"
+    command: >
+      anvil
+      --host 0.0.0.0
+      --port 8545
+      --gas-price 1000000
+    environment:
+      - ANVIL_IP_ADDR=0.0.0.0
+      - FOUNDRY_PROFILE=default
+
+networks:
+  default:
+    name: guardrail-dual-chain-net

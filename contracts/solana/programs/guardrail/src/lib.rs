@@ -62,100 +62,35 @@ pub mod guardrail_anchor {
         event_count: u32,
         nonce: u64,
     ) -> Result<()> {
-        require!(batch_id != ZERO_BATCH_ID, GuardRailError::InvalidBatchId);
-        require!(
-            merkle_root != ZERO_MERKLE_ROOT,
-            GuardRailError::InvalidMerkleRoot
-        );
-        require!(nonce > 0, GuardRailError::InvalidNonce);
-
-        let state = &ctx.accounts.state;
-        require!(!state.paused, GuardRailError::Paused);
-        require!(
-            event_count > 0 && event_count < 1_000_000,
-            GuardRailError::InvalidEventCount
-        );
-        require!(
-            merkle_root != ZERO_MERKLE_ROOT,
-            GuardRailError::InvalidMerkleRoot
-        );
-        let expected_nonce = state
-            .last_nonce
-            .checked_add(1)
-            .ok_or(GuardRailError::ArithmeticOverflow)?;
-        require!(nonce == expected_nonce, GuardRailError::InvalidNonce);
-
-        let signer = ctx.accounts.anchor.key();
-        let is_authority = signer == state.authority;
-        let is_authorized = ctx
-            .accounts
-            .authorized_anchor
-            .as_ref()
-            .map(|authorized| authorized.anchor == signer)
-            .unwrap_or(false);
-        require!(is_authority || is_authorized, GuardRailError::Unauthorized);
-
-        let batch = &mut ctx.accounts.batch;
-        if batch.timestamp != 0 {
-            return err!(GuardRailError::BatchAlreadyExists);
-        }
-        batch.batch_id = batch_id;
-        batch.merkle_root = merkle_root;
-        batch.event_count = event_count;
-        batch.anchor = ctx.accounts.anchor.key();
-        batch.nonce = nonce;
-        batch.timestamp = Clock::get()?.unix_timestamp;
-        batch.bump = ctx.bumps.batch;
-
-        // Update state
-        let state = &mut ctx.accounts.state;
-        state.total_batches = state
-            .total_batches
-            .checked_add(1)
-            .ok_or(GuardRailError::ArithmeticOverflow)?;
-        state.total_events = state
-            .total_events
-            .checked_add(event_count as u64)
-            .ok_or(GuardRailError::ArithmeticOverflow)?;
-        state.last_nonce = nonce;
-
-        emit!(BatchAnchored {
-            batch_id,
-            merkle_root,
-            event_count,
-            nonce,
-            anchor: ctx.accounts.anchor.key(),
-            timestamp: batch.timestamp,
-        });
-
-        msg!(
-            "Batch anchored: nonce={}, events={}, root={:?}",
-            nonce,
-            event_count,
-            &merkle_root[..8]
-        );
-        Ok(())
+        store_batch_shared(ctx, batch_id, merkle_root, event_count, nonce)
     }
 
     /// Store a batch using compressed state (96% cost reduction)
     ///
     /// Uses Solana state compression to store batch metadata more efficiently.
     /// This reduces per-batch costs from ~0.00025 SOL to ~0.00001 SOL.
-    /// Store a batch using compressed state (96% cost reduction)
     pub fn store_batch_compressed(
         ctx: Context<StoreBatchCompressed>,
         batch_id: [u8; 16],
         merkle_root: [u8; 32],
         event_count: u32,
+        nonce: u64,
     ) -> Result<()> {
         require!(
             event_count > 0 && event_count < 1_000_000,
             GuardRailError::InvalidEventCount
         );
         require!(merkle_root != [0u8; 32], GuardRailError::InvalidMerkleRoot);
+        require!(nonce > 0, GuardRailError::InvalidNonce);
 
         let state = &ctx.accounts.state;
         require!(!state.paused, GuardRailError::Paused);
+
+        let expected_nonce = state
+            .last_nonce
+            .checked_add(1)
+            .ok_or(GuardRailError::ArithmeticOverflow)?;
+        require!(nonce == expected_nonce, GuardRailError::InvalidNonce);
 
         let signer = ctx.accounts.anchor.key();
         let is_authority = signer == state.authority;
@@ -174,6 +109,7 @@ pub mod guardrail_anchor {
         compressed_batch.event_count = event_count;
         compressed_batch.leaf_index = ctx.accounts.merkle_tree.active_index;
         compressed_batch.timestamp = Clock::get()?.unix_timestamp;
+        compressed_batch.bump = ctx.bumps.compressed_batch;
 
         // Update state
         let state = &mut ctx.accounts.state;
@@ -185,6 +121,7 @@ pub mod guardrail_anchor {
             .total_events
             .checked_add(event_count as u64)
             .ok_or(GuardRailError::ArithmeticOverflow)?;
+        state.last_nonce = nonce;
 
         emit!(BatchCompressed {
             batch_id,
@@ -278,6 +215,86 @@ pub mod guardrail_anchor {
     pub fn resume(ctx: Context<Pause>) -> Result<()> {
         unpause(ctx)
     }
+}
+
+// Private helper — NOT inside #[program], NOT an instruction
+fn store_batch_shared(
+    ctx: Context<StoreBatch>,
+    batch_id: [u8; 16],
+    merkle_root: [u8; 32],
+    event_count: u32,
+    nonce: u64,
+) -> Result<()> {
+    require!(batch_id != ZERO_BATCH_ID, GuardRailError::InvalidBatchId);
+    require!(
+        merkle_root != ZERO_MERKLE_ROOT,
+        GuardRailError::InvalidMerkleRoot
+    );
+    require!(nonce > 0, GuardRailError::InvalidNonce);
+
+    let state = &ctx.accounts.state;
+    require!(!state.paused, GuardRailError::Paused);
+    require!(
+        event_count > 0 && event_count < 1_000_000,
+        GuardRailError::InvalidEventCount
+    );
+    require!(
+        merkle_root != ZERO_MERKLE_ROOT,
+        GuardRailError::InvalidMerkleRoot
+    );
+    let expected_nonce = state
+        .last_nonce
+        .checked_add(1)
+        .ok_or(GuardRailError::ArithmeticOverflow)?;
+    require!(nonce == expected_nonce, GuardRailError::InvalidNonce);
+
+    let signer = ctx.accounts.anchor.key();
+    let is_authority = signer == state.authority;
+    let is_authorized = ctx
+        .accounts
+        .authorized_anchor
+        .as_ref()
+        .map(|authorized| authorized.anchor == signer)
+        .unwrap_or(false);
+    require!(is_authority || is_authorized, GuardRailError::Unauthorized);
+
+    let batch = &mut ctx.accounts.batch;
+    batch.batch_id = batch_id;
+    batch.merkle_root = merkle_root;
+    batch.event_count = event_count;
+    batch.anchor = ctx.accounts.anchor.key();
+    batch.nonce = nonce;
+    batch.timestamp = Clock::get()?.unix_timestamp;
+    batch.bump = ctx.bumps.batch;
+
+    // Update state
+    let state = &mut ctx.accounts.state;
+    state.total_batches = state
+        .total_batches
+        .checked_add(1)
+        .ok_or(GuardRailError::ArithmeticOverflow)?;
+    state.total_events = state
+        .total_events
+        .checked_add(event_count as u64)
+        .ok_or(GuardRailError::ArithmeticOverflow)?;
+    state.last_nonce = nonce;
+
+    emit!(BatchAnchored {
+        batch_id,
+        merkle_root,
+        event_count,
+        nonce,
+        anchor: ctx.accounts.anchor.key(),
+        timestamp: batch.timestamp,
+    });
+
+    msg!(
+        "Batch anchored: nonce={}, events={}, root={:?}",
+        nonce,
+        event_count,
+        &merkle_root[..8]
+    );
+    Ok(())
 }
 
 // ============ Account Structures ============
@@ -385,7 +402,7 @@ pub struct StoreBatch<'info> {
     pub state: Account<'info, ProgramState>,
 
     #[account(
-        init_if_needed,
+        init,
         payer = anchor,
         space = Batch::SIZE,
         seeds = [b"batch".as_ref(), batch_id.as_ref()],
@@ -402,7 +419,7 @@ pub struct StoreBatch<'info> {
     /// Keep this last so authority calls can omit it.
     #[account(
         seeds = [b"authorized", anchor.key().as_ref()],
-        bump = state.bump
+        bump = authorized_anchor.bump
     )]
     pub authorized_anchor: Option<Account<'info, AuthorizedAnchor>>,
 }
@@ -421,13 +438,17 @@ pub struct StoreBatchCompressed<'info> {
     #[account(
         init,
         payer = anchor,
-        space = 8 + 16 + 32 + 4 + 8 + 8, // discriminator + id + root + count + index + ts
+        space = 8 + 16 + 32 + 4 + 8 + 8 + 1, // discriminator + id + root + count + index + ts + bump
         seeds = [b"compressed_batch".as_ref(), batch_id.as_ref()],
         bump
     )]
     pub compressed_batch: Account<'info, CompressedBatch>,
 
-    /// MERKLE TREE account for state compression (placeholder for now)
+    /// MERKLE TREE account for state compression
+    #[account(
+        seeds = [b"merkle_tree"],
+        bump
+    )]
     pub merkle_tree: Account<'info, MerkleTreeMetadata>,
 
     #[account(mut)]
@@ -435,7 +456,7 @@ pub struct StoreBatchCompressed<'info> {
 
     #[account(
         seeds = [b"authorized", anchor.key().as_ref()],
-        bump
+        bump = authorized_anchor.bump
     )]
     pub authorized_anchor: Option<Account<'info, AuthorizedAnchor>>,
 
@@ -454,10 +475,16 @@ pub struct CompressedBatch {
     pub event_count: u32,
     pub leaf_index: u64,
     pub timestamp: i64,
+    pub bump: u8,
 }
 
 #[derive(Accounts)]
+#[instruction(batch_id: [u8; 16])]
 pub struct VerifyBatch<'info> {
+    #[account(
+        seeds = [b"batch", batch_id.as_ref()],
+        bump = batch.bump
+    )]
     pub batch: Account<'info, Batch>,
 }
 
@@ -471,7 +498,7 @@ pub struct AuthorizeAnchor<'info> {
     pub state: Account<'info, ProgramState>,
 
     #[account(
-        init_if_needed,
+        init,
         payer = authority,
         space = AuthorizedAnchor::SIZE,
         seeds = [b"authorized", new_anchor.key().as_ref()],
