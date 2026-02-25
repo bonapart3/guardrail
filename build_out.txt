@@ -1,0 +1,7 @@
+    Updating crates.io index
+error: failed to select a version for the requirement `solana-sdk = "^3.1.9"`
+candidate versions found which didn't match: 4.0.1, 4.0.0, 3.0.0, ...
+location searched: crates.io index
+required by package `chain-anchor v0.1.0 (C:\Users\tyler\Desktop\guardrail\backend\chain-anchor)`
+if you are looking for the prerelease package it needs to be specified explicitly
+    solana-sdk = { version = "0.18.0-pre2" }

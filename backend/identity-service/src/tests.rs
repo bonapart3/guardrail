@@ -38,7 +38,7 @@ fn create_auth_headers(method: &str, path: &str, body: &str, query: Option<&str>
     let timestamp = Utc::now().timestamp();
     let actor_context = "";
     
-    let signature = guardrail_shared::generate_service_request_signature_with_context(
+    let signature = guardrail_shared::sign_service_request_with_context(
         &state.service_auth_secret,
         method,
         path,

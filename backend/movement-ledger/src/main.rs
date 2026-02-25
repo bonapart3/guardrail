@@ -1325,15 +1325,9 @@ mod tests {
         let root = compute_merkle_root(&hashes).expect("Should compute root");
         
         for (i, hash) in hashes.iter().enumerate() {
-            let siblings = generate_merkle_proof(&hashes, i);
-            let proof = guardrail_shared::MerkleProof {
-                event_hash: hash.clone(),
-                siblings,
-                root: root.clone(),
-                anchor_batch_id: Uuid::new_v4(),
-                ethereum_tx_hash: None,
-                solana_tx_signature: None,
-            };
+            let mut proof = generate_merkle_proof(&hashes, i).expect("Proof should generate");
+            proof.event_hash = hash.clone();
+            proof.merkle_root = root.clone();
             
             assert!(verify_merkle_proof(&proof), "Proof verification failed for event {}", i);
         }

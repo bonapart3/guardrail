@@ -1,11 +1,7 @@
 use ethers::prelude::*;
-use guardrail_shared::{build_merkle_root, generate_merkle_proof, verify_merkle_proof, AnchorResult, AnchorStatus};
+
 use solana_client::rpc_client::RpcClient;
-use solana_sdk::{
-    commitment_config::CommitmentConfig,
-    pubkey::Pubkey,
-    signature::{Keypair, Signer},
-};
+use solana_sdk::pubkey::Pubkey;
 use std::sync::Arc;
 use std::time::Duration;
 use uuid::Uuid;
@@ -50,7 +46,7 @@ pub async fn verify_dual_chain_consensus(
     );
 
     // 2. Solana Verification
-    let sol_client = RpcClient::new_with_commitment(sol_provider_url, CommitmentConfig::confirmed());
+    let sol_client = RpcClient::new(sol_provider_url);
     let (batch_pda, _) = Pubkey::find_program_address(
         &[b"batch", batch_id.as_bytes()],
         &sol_program_id,
@@ -208,7 +204,7 @@ async fn test_l2_reorg_and_finality_race() {
             block_mined = current_block + 2;
         }
 
-        let blocks_since_mine = current_block.saturating_sub(block_mined);
+        let blocks_since_mine: i32 = current_block.saturating_sub(block_mined);
         
         if tx_status == "MINED" && blocks_since_mine >= finality_depth {
             println!("Transaction {} finalized at depth {} > {}", tx_hash, blocks_since_mine, finality_depth);

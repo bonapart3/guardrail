@@ -119,7 +119,7 @@ impl RateLimiter {
         let count: i64 = conn.incr(&redis_key, 1).await?;
         if count == 1 {
             let _: bool = conn
-                .expire(&redis_key, self.window.as_secs() as usize)
+                .expire(&redis_key, self.window.as_secs() as i64)
                 .await?;
         }
         Ok(count <= self.max_requests as i64)
@@ -785,7 +785,7 @@ async fn logout_impl(state: &AppState, access_token: Option<&str>, req: LogoutRe
             let hash = crypto::sha256_hex(token.as_bytes());
             let redis_key = format!("guardrail:revoked_jwt:{}", hash);
             let expiry = state.config.jwt_expiry_hours * 3600;
-            let _: redis::RedisResult<()> = conn.set_ex(&redis_key, "1", expiry as usize).await;
+            let _: redis::RedisResult<()> = conn.set_ex(&redis_key, "1", expiry as u64).await;
         }
     }
 
@@ -1780,6 +1780,7 @@ mod auth_tests {
     fn test_jwt_expiry() {
         let secret = concat!("my_sec", "ret_key");
         let claims = Claims {
+            tv: 1,
             sub: Uuid::new_v4().to_string(),
             email: "test@example.com".to_string(),
             role: "USER".to_string(),
@@ -1812,6 +1813,7 @@ mod auth_tests {
         let secret = concat!("my_sec", "ret_key");
         let wrong_secret = concat!("wrong", "_key");
         let claims = Claims {
+            tv: 1,
             sub: Uuid::new_v4().to_string(),
             email: "test@example.com".to_string(),
             role: "USER".to_string(),

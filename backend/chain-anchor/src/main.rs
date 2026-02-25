@@ -27,7 +27,7 @@ use guardrail_shared::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use solana_client::rpc_client::RpcClient;
-use solana_sdk::commitment_config::CommitmentConfig;
+use solana_client::rpc_config::CommitmentConfig;
 use solana_sdk::{
     instruction::{AccountMeta, Instruction},
     message::Message,

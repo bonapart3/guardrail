@@ -39,9 +39,9 @@ mod tests {
                 *current = serde_json::Value::Object(map);
 
                 // Get a mutable ref to the first element to continue nesting
-                if let Some((_, v)) = current.as_object_mut().unwrap().iter_mut().next() {
-                    current = v;
-                }
+                let inner_map = current.as_object_mut().unwrap();
+                let inner_val = inner_map.iter_mut().next().unwrap().1;
+                current = inner_val;
             }
 
             let engine = PolicyEngine::new();

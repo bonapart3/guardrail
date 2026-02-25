@@ -4,8 +4,7 @@
 
 pub mod wasm_runtime;
 
-#[cfg(test)]
-pub mod fuzz_tests;
+// Removed fuzz_tests - moved to binary crate scope so it can see PolicyEngine
 
 use guardrail_shared::{GuardRailError, Result};
 use serde_json::Value;

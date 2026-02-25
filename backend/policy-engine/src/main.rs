@@ -35,6 +35,9 @@ use tower_http::trace::TraceLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 use uuid::Uuid;
 
+#[cfg(test)]
+mod fuzz_tests;
+
 // ============================================================================
 // Application State
 // ============================================================================
@@ -876,7 +879,7 @@ async fn fetch_cached_check_decision(
                 request_hash: request_hash.clone(),
                 response_json: response_json.clone(),
             };
-            let ttl_secs = (CHECK_IDEMPOTENCY_TTL_HOURS * 3600) as usize;
+            let ttl_secs = (CHECK_IDEMPOTENCY_TTL_HOURS * 3600) as u64;
             if let Ok(payload) = serde_json::to_string(&entry) {
                 if let Ok(mut conn) = client.get_multiplexed_async_connection().await {
                     let set_result: redis::RedisResult<()> =
@@ -950,7 +953,7 @@ async fn cache_check_decision(
             request_hash: request_hash.to_string(),
             response_json,
         };
-        let ttl_secs = (CHECK_IDEMPOTENCY_TTL_HOURS * 3600) as usize;
+        let ttl_secs = (CHECK_IDEMPOTENCY_TTL_HOURS * 3600) as u64;
 
         match serde_json::to_string(&entry) {
             Ok(payload) => match client.get_multiplexed_async_connection().await {
