@@ -7,20 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "type-check": "next typegen && tsc --noEmit",
-    "prepare": "husky",
-    "test:e2e": "playwright test",
-    "storybook": "storybook dev -p 6006",
-    "build-storybook": "storybook build"
-  },
-  "lint-staged": {
-    "*.{js,jsx,ts,tsx}": [
-      "eslint --fix",
-      "prettier --write"
-    ],
-    "*.{json,css,md}": [
-      "prettier --write"
-    ]
+    "type-check": "next typegen && tsc --noEmit"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",
@@ -59,31 +46,14 @@
     "zustand": "^5.0.11"
   },
   "devDependencies": {
-    "@playwright/test": "^1.58.2",
     "@types/node": "^25.3.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "autoprefixer": "^10.4.18",
-    "eslint": "^10.0.1",
+    "eslint": "^10.0.2",
     "eslint-config-next": "^16.1.6",
-    "husky": "^9.1.7",
-    "lint-staged": "^16.2.7",
-    "playwright": "^1.58.2",
     "postcss": "^8.4.35",
-    "prettier": "^3.8.1",
-    "storybook": "^10.2.11",
-    "tailwindcss": "^4.2.0",
-    "typescript": "^5.4.0",
-    "@storybook/nextjs-vite": "^10.2.11",
-    "@chromatic-com/storybook": "^5.0.1",
-    "@storybook/addon-vitest": "^10.2.11",
-    "@storybook/addon-a11y": "^10.2.11",
-    "@storybook/addon-docs": "^10.2.11",
-    "@storybook/addon-onboarding": "^10.2.11",
-    "vite": "^7.3.1",
-    "eslint-plugin-storybook": "^10.2.11",
-    "vitest": "^4.0.18",
-    "@vitest/browser-playwright": "^4.0.18",
-    "@vitest/coverage-v8": "^4.0.18"
+    "tailwindcss": "^4.2.1",
+    "typescript": "^5.4.0"
   }
 }

@@ -1,0 +1,150 @@
+# GuardRail Production Hardening Overrides
+# Usage: docker compose -f docker-compose.yml -f docker-compose.production.yml up -d
+#
+# This overlay adds production-specific security hardening:
+# - PostgreSQL SSL and encryption settings
+# - Redis AUTH and TLS
+# - Stricter resource limits
+# - Log shipping configuration
+
+services:
+  # ============================================================================
+  # PostgreSQL — Production Overrides
+  # ============================================================================
+  postgres:
+    image: postgres:16-alpine
+    command: >
+      postgres
+      -c ssl=on
+      -c ssl_cert_file=/etc/ssl/certs/server.crt
+      -c ssl_key_file=/etc/ssl/private/server.key
+      -c log_connections=on
+      -c log_disconnections=on
+      -c log_statement=ddl
+      -c log_duration=on
+      -c log_min_duration_statement=500
+      -c shared_preload_libraries=pg_stat_statements
+      -c pg_stat_statements.track=all
+      -c password_encryption=scram-sha-256
+    environment:
+      POSTGRES_USER: ${DB_USER:-guardrail}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set}
+      POSTGRES_DB: ${DB_NAME:-guardrail}
+      POSTGRES_INITDB_ARGS: "--data-checksums --auth-host=scram-sha-256"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ../scripts/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./tls/postgres/server.crt:/etc/ssl/certs/server.crt:ro
+      - ./tls/postgres/server.key:/etc/ssl/private/server.key:ro
+    user: "999:999"
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run/postgresql
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2G
+        reservations:
+          memory: 512M
+
+  # ============================================================================
+  # Redis — Production Overrides
+  # ============================================================================
+  redis:
+    image: redis:7-alpine
+    command: >
+      redis-server
+      --requirepass ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+      --save 60 1000
+      --save 300 100
+      --appendonly yes
+      --appendfsync everysec
+      --rename-command FLUSHALL ""
+      --rename-command FLUSHDB ""
+      --rename-command DEBUG ""
+      --rename-command CONFIG ""
+    user: "999:999"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+        reservations:
+          memory: 128M
+
+  # ============================================================================
+  # Backend Services — Production Environment Overrides
+  # ============================================================================
+  api-gateway:
+    environment:
+      APP_ENV: production
+      RUST_LOG: api_gateway=info,tower_http=info
+      DATABASE_URL: postgresql://${DB_USER:-guardrail}:${DB_PASSWORD}@postgres:5432/${DB_NAME:-guardrail}?sslmode=require
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set for production}
+      SERVICE_AUTH_SECRET: ${SERVICE_AUTH_SECRET:?SERVICE_AUTH_SECRET must be set for production}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: production
+
+  identity-service:
+    environment:
+      APP_ENV: production
+      RUST_LOG: identity_service=info
+      DATABASE_URL: postgresql://${DB_USER:-guardrail}:${DB_PASSWORD}@postgres:5432/${DB_NAME:-guardrail}?sslmode=require
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      SERVICE_AUTH_SECRET: ${SERVICE_AUTH_SECRET:?SERVICE_AUTH_SECRET must be set for production}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: production
+
+  policy-engine:
+    environment:
+      APP_ENV: production
+      RUST_LOG: policy_engine=info
+      DATABASE_URL: postgresql://${DB_USER:-guardrail}:${DB_PASSWORD}@postgres:5432/${DB_NAME:-guardrail}?sslmode=require
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      SERVICE_AUTH_SECRET: ${SERVICE_AUTH_SECRET:?SERVICE_AUTH_SECRET must be set for production}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: production
+
+  movement-ledger:
+    environment:
+      APP_ENV: production
+      RUST_LOG: movement_ledger=info
+      DATABASE_URL: postgresql://${DB_USER:-guardrail}:${DB_PASSWORD}@postgres:5432/${DB_NAME:-guardrail}?sslmode=require
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      SERVICE_AUTH_SECRET: ${SERVICE_AUTH_SECRET:?SERVICE_AUTH_SECRET must be set for production}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: production
+
+  chain-anchor:
+    environment:
+      APP_ENV: production
+      RUST_LOG: chain_anchor=info
+      DATABASE_URL: postgresql://${DB_USER:-guardrail}:${DB_PASSWORD}@postgres:5432/${DB_NAME:-guardrail}?sslmode=require
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      SERVICE_AUTH_SECRET: ${SERVICE_AUTH_SECRET:?SERVICE_AUTH_SECRET must be set for production}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: production
+      SOLANA_KEYPAIR_PATH: ${SOLANA_KEYPAIR_PATH:?SOLANA_KEYPAIR_PATH must be set}
+      ETH_RPC_URL: ${ETH_RPC_URL:?ETH_RPC_URL must be set}

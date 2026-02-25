@@ -1776,8 +1776,18 @@ mod auth_tests {
     use chrono::{Utc, Duration};
     use axum::http::HeaderMap;
 
+    use std::sync::OnceLock;
+
+    fn setup_crypto() {
+        static CRYPTO: OnceLock<()> = OnceLock::new();
+        CRYPTO.get_or_init(|| {
+            let _ = rustls::crypto::ring::default_provider().install_default();
+        });
+    }
+
     #[test]
     fn test_jwt_expiry() {
+        setup_crypto();
         let secret = concat!("my_sec", "ret_key");
         let claims = Claims {
             tv: 1,
@@ -1810,6 +1820,7 @@ mod auth_tests {
 
     #[test]
     fn test_jwt_wrong_secret() {
+        setup_crypto();
         let secret = concat!("my_sec", "ret_key");
         let wrong_secret = concat!("wrong", "_key");
         let claims = Claims {

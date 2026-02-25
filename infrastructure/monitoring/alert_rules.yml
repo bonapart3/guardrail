@@ -1,0 +1,155 @@
+# GuardRail Prometheus Alert Rules
+# Maps to SOC 2 Trust Service Criteria requirements
+
+groups:
+  # ============================================================================
+  # Security Alerts (SOC 2 CC7 - System Monitoring)
+  # ============================================================================
+  - name: security
+    rules:
+      - alert: AuthFailureSpike
+        expr: increase(api_gateway_auth_attempts_total{outcome="failure"}[5m]) > 10
+        for: 0m
+        labels:
+          severity: warning
+          soc2_control: CC7.2
+        annotations:
+          summary: "Authentication failure spike detected"
+          description: "More than 10 failed auth attempts in 5 minutes. Possible brute-force attack."
+          runbook: "docs/policies/INCIDENT_RESPONSE_PLAN.md#phase-2-containment"
+
+      - alert: AuthFailureFlood
+        expr: increase(api_gateway_auth_attempts_total{outcome="failure"}[5m]) > 100
+        for: 0m
+        labels:
+          severity: critical
+          soc2_control: CC7.2
+        annotations:
+          summary: "Authentication failure flood - possible brute-force attack"
+          description: "More than 100 failed auth attempts in 5 minutes. Page the Incident Commander."
+          runbook: "docs/policies/INCIDENT_RESPONSE_PLAN.md#phase-2-containment"
+
+      - alert: ServiceAuthFailure
+        expr: increase(service_auth_failures_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          soc2_control: CC7.2
+        annotations:
+          summary: "Internal service authentication (HMAC) failure"
+          description: "A service-to-service HMAC signature validation failed. This should NEVER happen in normal operation. Possible service secret compromise or replay attack."
+          runbook: "docs/security/KEY_ROTATION_RUNBOOK.md"
+
+      - alert: ElevatedErrorRate
+        expr: >
+          (sum(rate(api_gateway_http_requests_total{status=~"5.."}[5m]))
+          /
+          sum(rate(api_gateway_http_requests_total[5m]))) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          soc2_control: CC7.1
+        annotations:
+          summary: "API error rate above 5%"
+          description: "5xx error rate has been above 5% for 5 minutes."
+
+      - alert: RateLimitExcessiveRejections
+        expr: increase(api_gateway_rate_limit_rejections_total[5m]) > 50
+        for: 0m
+        labels:
+          severity: warning
+          soc2_control: CC7.2
+        annotations:
+          summary: "Excessive rate limit rejections"
+          description: "More than 50 rate limit rejections in 5 minutes. Possible DDoS or abusive client."
+
+  # ============================================================================
+  # Availability Alerts (SOC 2 A1 - System Availability)
+  # ============================================================================
+  - name: availability
+    rules:
+      - alert: ServiceDown
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+          soc2_control: A1.2
+        annotations:
+          summary: "Service {{ $labels.job }} is down"
+          description: "{{ $labels.job }} has been unreachable for more than 1 minute."
+          runbook: "docs/policies/BUSINESS_CONTINUITY_PLAN.md"
+
+      - alert: HighRequestLatency
+        expr: histogram_quantile(0.99, rate(api_gateway_http_request_duration_seconds_bucket[5m])) > 5
+        for: 10m
+        labels:
+          severity: warning
+          soc2_control: A1.2
+        annotations:
+          summary: "High p99 request latency on {{ $labels.service }}"
+          description: "p99 latency has been above 5 seconds for 10 minutes on {{ $labels.service }}."
+
+      - alert: DatabaseConnectionPoolHigh
+        expr: pg_stat_activity_count / pg_settings_max_connections > 0.9
+        for: 5m
+        labels:
+          severity: warning
+          soc2_control: A1.2
+        annotations:
+          summary: "PostgreSQL connection pool above 90%"
+          description: "Database connection pool utilization is critically high."
+
+  # ============================================================================
+  # Integrity Alerts (SOC 2 PI1 - Processing Integrity)
+  # ============================================================================
+  - name: integrity
+    rules:
+      - alert: HashChainVerificationFailure
+        expr: movement_ledger_chain_verifications_total{outcome="mismatch"} > 0
+        for: 0m
+        labels:
+          severity: critical
+          soc2_control: PI1.3
+        annotations:
+          summary: "Hash chain integrity verification FAILED"
+          description: "The Movement Ledger hash chain verification detected a mismatch. This indicates potential data tampering. Halt all operations and investigate immediately."
+          runbook: "docs/policies/INCIDENT_RESPONSE_PLAN.md"
+
+      - alert: AnchorBacklog
+        expr: movement_ledger_events_pending_anchor > 10000
+        for: 30m
+        labels:
+          severity: warning
+          soc2_control: PI1.4
+        annotations:
+          summary: "Large anchor backlog detected"
+          description: "More than 10,000 events are pending on-chain anchoring. Investigate chain-anchor service."
+
+      - alert: AnchorTransactionFailure
+        expr: >
+          (sum(rate(chain_anchor_batches_total{status="failed"}[1h]))
+          /
+          sum(rate(chain_anchor_batches_total[1h]))) > 0.1
+        for: 15m
+        labels:
+          severity: warning
+          soc2_control: PI1.4
+        annotations:
+          summary: "High anchor transaction failure rate"
+          description: "More than 10% of on-chain anchor transactions are failing. Check RPC provider and wallet balance."
+
+  # ============================================================================
+  # Compliance Alerts
+  # ============================================================================
+  - name: compliance
+    rules:
+      - alert: BackupJobFailed
+        expr: backup_last_success_timestamp_seconds < (time() - 86400 * 2)
+        for: 0m
+        labels:
+          severity: warning
+          soc2_control: A1.3
+        annotations:
+          summary: "Database backup has not succeeded in over 48 hours"
+          description: "The last successful backup is more than 48 hours old. Investigate backup automation."
+          runbook: "docs/policies/BUSINESS_CONTINUITY_PLAN.md#51-database-backups"

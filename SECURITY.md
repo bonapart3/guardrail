@@ -20,7 +20,7 @@ We actively maintain **security fixes** for the **latest released version** only
 
 **Preferred method** (private & encrypted):
 
-1. Go to: **https://github.com/USERNAME/REPO/security/advisories/new**
+1. Go to: **<https://github.com/bonapart3/guardrail/security/advisories/new>**
 2. Fill in the advisory form
    - Choose severity (we’ll re-evaluate)
    - Provide clear reproduction steps
@@ -30,8 +30,8 @@ We actively maintain **security fixes** for the **latest released version** only
 
 Alternative methods (in order of preference):
 
-- Email: security@yourdomain.com (PGP key available below)
-- DM on X/Twitter: @yourhandle (only for initial contact — please switch to encrypted channel after)
+- Email: <security@guardrail.dev> (PGP key available below)
+- DM on X/Twitter: @bonapart3 (only for initial contact — please switch to encrypted channel after)
 - Keybase / Signal / Telegram handle (only if listed on your profile)
 
 **We do not currently offer a public bug bounty program**, but we are extremely grateful for responsible disclosures and will publicly credit you (unless you prefer to stay anonymous).

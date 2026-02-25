@@ -1,4 +1,4 @@
-use ethers::prelude::*;
+us be ethers::prelude::*;
 
 use solana_client::rpc_client::RpcClient;
 use solana_sdk::pubkey::Pubkey;
@@ -178,12 +178,12 @@ async fn test_l2_reorg_and_finality_race() {
     let original_tx_hash = "0xaa11...transient";
     let reorg_tx_hash = "0xbb22...finalized";
 
-    let mut current_block = 1000;
-    let finality_depth = 64; // Blocks required for "Safe" / "Finalized"
+    let mut current_block: i32 = 1000;
+    let finality_depth: i32 = 64; // Blocks required for "Safe" / "Finalized"
 
     let mut tx_status = "PENDING";
     let mut tx_hash = original_tx_hash;
-    let mut block_mined = 1005;
+    let mut block_mined: i32 = 1005;
 
     // Simulate tracking the anchor transaction over time
     for step in 1..=5 {

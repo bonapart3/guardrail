@@ -1,41 +1,223 @@
 version: 2
+
 updates:
+
+  ############################################################
+  # RUST (Cargo Workspace)
+  ############################################################
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "03:00"
+      timezone: "UTC"
+
+    open-pull-requests-limit: 15
+    versioning-strategy: increase
+
+    rebase-strategy: "auto"
+
+    commit-message:
+      prefix: "deps(rust)"
+      include: "scope"
+
+    reviewers:
+      - "bonapart3"
+
+    assignees:
+      - "bonapart3"
+
+    labels:
+      - "dependencies"
+      - "rust"
+      - "supply-chain"
+
+    allow:
+      - dependency-type: "direct"
+      - dependency-type: "indirect"
+
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+    groups:
+      rust-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Separate major updates for explicit review
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    commit-message:
+      prefix: "deps(rust-major)"
+    labels:
+      - "dependencies"
+      - "rust"
+      - "breaking-change"
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
+
+
+
+  ############################################################
+  # NODE (Frontend)
+  ############################################################
+  - package-ecosystem: "npm"
+    directory: "/frontend"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "04:00"
+      timezone: "UTC"
+
+    open-pull-requests-limit: 10
+    rebase-strategy: "auto"
+
+    commit-message:
+      prefix: "deps(node)"
+      include: "scope"
+
+    reviewers:
+      - "bonapart3"
+
+    assignees:
+      - "bonapart3"
+
+    labels:
+      - "dependencies"
+      - "node"
+
+    allow:
+      - dependency-type: "direct"
+      - dependency-type: "indirect"
+
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+    groups:
+      node-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Major Node updates monthly
+  - package-ecosystem: "npm"
+    directory: "/frontend"
+    schedule:
+      interval: "monthly"
+    commit-message:
+      prefix: "deps(node-major)"
+    labels:
+      - "dependencies"
+      - "breaking-change"
+
+
+
+  ############################################################
+  # GITHUB ACTIONS
+  ############################################################
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "05:00"
+      timezone: "UTC"
+
+    rebase-strategy: "auto"
+
+    commit-message:
+      prefix: "deps(ci)"
+
+    reviewers:
+      - "bonapart3"
+
+    labels:
+      - "dependencies"
+      - "ci"
+
+    groups:
+      actions-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+
+
+  ############################################################
+  # DOCKER BASE IMAGES
+  ############################################################
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "UTC"
+
+    rebase-strategy: "auto"
+
+    commit-message:
+      prefix: "deps(docker)"
+
+    reviewers:
+      - "bonapart3"
+
+    labels:
+      - "dependencies"
+      - "docker"
+
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+
+
+  ############################################################
+  # SECURITY UPDATES (ALL ECOSYSTEMS)
+  ############################################################
   - package-ecosystem: "cargo"
     directory: "/"
     schedule:
       interval: "daily"
-    open-pull-requests-limit: 10
+    security-updates-only: true
     commit-message:
-      prefix: "deps(rust)"
-
-  - package-ecosystem: "npm"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 5
-    commit-message:
-      prefix: "deps(node-root)"
+      prefix: "security(rust)"
 
   - package-ecosystem: "npm"
     directory: "/frontend"
     schedule:
       interval: "daily"
-    open-pull-requests-limit: 10
+    security-updates-only: true
     commit-message:
-      prefix: "deps(frontend)"
+      prefix: "security(node)"
 
-  - package-ecosystem: "npm"
-    directory: "/sdk/typescript"
+  - package-ecosystem: "docker"
+    directory: "/"
     schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 5
+      interval: "daily"
+    security-updates-only: true
     commit-message:
-      prefix: "deps(sdk-ts)"
+      prefix: "security(docker)"
 
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 10
+      interval: "daily"
+    security-updates-only: true
     commit-message:
-      prefix: "deps(actions)"
+      prefix: "security(ci)"

@@ -1,0 +1,62 @@
+# Promtail Configuration for GuardRail
+# Ships Docker container logs to Loki
+
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+
+positions:
+  filename: /tmp/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+scrape_configs:
+  - job_name: docker
+    docker_sd_configs:
+      - host: unix:///var/run/docker.sock
+        refresh_interval: 5s
+        filters:
+          - name: label
+            values: ["com.docker.compose.project=guardrail"]
+
+    relabel_configs:
+      # Use container name as the log stream label
+      - source_labels: ['__meta_docker_container_name']
+        regex: '/(.*)'
+        target_label: 'container'
+
+      # Extract service name from compose service label
+      - source_labels: ['__meta_docker_container_label_com_docker_compose_service']
+        target_label: 'service'
+
+      # Add project label
+      - source_labels: ['__meta_docker_container_label_com_docker_compose_project']
+        target_label: 'project'
+
+    pipeline_stages:
+      # Try to parse JSON logs (production format)
+      - json:
+          expressions:
+            level: level
+            message: fields.message
+            target: target
+            timestamp: timestamp
+            span_name: span.name
+
+      # Extract log level for label
+      - labels:
+          level:
+
+      # Add timestamp from log entry
+      - timestamp:
+          source: timestamp
+          format: RFC3339Nano
+          fallback_formats:
+            - RFC3339
+
+      # Drop debug logs in production to reduce volume
+      # Uncomment for production:
+      # - match:
+      #     selector: '{level="DEBUG"}'
+      #     action: drop

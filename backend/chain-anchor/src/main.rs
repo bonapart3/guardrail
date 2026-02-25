@@ -27,7 +27,7 @@ use guardrail_shared::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use solana_client::rpc_client::RpcClient;
-use solana_client::rpc_config::CommitmentConfig;
+
 use solana_sdk::{
     instruction::{AccountMeta, Instruction},
     message::Message,
@@ -1743,8 +1743,7 @@ async fn main() -> anyhow::Result<()> {
         if let (Some(rpc_url), Some(program_id_str)) =
             (&config.solana_rpc_url, &config.solana_program_id)
         {
-            let client =
-                RpcClient::new_with_commitment(rpc_url.clone(), CommitmentConfig::confirmed());
+            let client = RpcClient::new(rpc_url.clone());
             let program_id: Pubkey = program_id_str
                 .parse()
                 .map_err(|e| anyhow::anyhow!("Invalid Solana program ID: {}", e))?;
