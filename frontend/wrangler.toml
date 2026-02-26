@@ -1,14 +1,12 @@
 # Cloudflare Pages — Veridicus GuardRail
 # https://veridicus.io
+#
+# Dashboard build settings:
+#   Framework preset:        Next.js (Static HTML Export)
+#   Root directory:          /frontend
+#   Build command:           npm run build
+#   Build output directory:  out
+#   Deploy command:          (leave blank)
 
-name = "veridicus-guardrail"
-compatibility_date = "2026-02-26"
-
-[pages]
-build_output_dir = "out"
-
-[pages.build]
-command = "npm run build"
-
-[pages.deployment]
-production_branch = "main"
+[vars]
+NEXT_TELEMETRY_DISABLED = "1"
