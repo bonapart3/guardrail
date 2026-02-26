@@ -36,6 +36,13 @@
     ".next/dev/types/**/*.ts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "**/*.stories.ts",
+    "**/*.stories.tsx",
+    ".storybook",
+    "playwright.config.ts",
+    "vitest.config.ts",
+    "vitest.shims.d.ts",
+    "e2e"
   ]
 }
