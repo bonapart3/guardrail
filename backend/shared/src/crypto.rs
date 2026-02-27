@@ -482,4 +482,192 @@ mod tests {
             String::new()
         );
     }
+
+    // ====================================================================
+    // Hardened Edge-Case Tests — HMAC Security
+    // ====================================================================
+
+    #[test]
+    fn test_wrong_secret_rejects_signature() {
+        // An attacker with a different secret must NOT be able to forge a valid sig
+        let method = "POST";
+        let path = "/api/v1/check";
+        let timestamp = 1_700_000_000;
+        let body = r#"{"action":"transfer"}"#;
+
+        let sig = sign_service_request("correct_secret", method, path, None, timestamp, body);
+
+        assert!(
+            !verify_service_request_signature(
+                "wrong_secret", method, path, None, timestamp, body, &sig
+            ),
+            "Signature signed with one secret must not verify with a different secret"
+        );
+    }
+
+    #[test]
+    fn test_garbage_hex_signature_rejected() {
+        // Non-hex or truncated signatures must be rejected gracefully (no panic)
+        assert!(!verify_service_request_signature(
+            "secret", "GET", "/foo", None, 0, "",
+            "not_valid_hex_at_all!!!"
+        ));
+        assert!(!verify_service_request_signature(
+            "secret", "GET", "/foo", None, 0, "",
+            ""   // empty signature
+        ));
+        assert!(!verify_service_request_signature(
+            "secret", "GET", "/foo", None, 0, "",
+            "abcd"  // too short, but valid hex
+        ));
+    }
+
+    #[test]
+    fn test_method_case_is_normalized() {
+        // Signing with "post" vs "POST" — our code uppercases the method
+        let sig_lower = sign_service_request("s", "post", "/p", None, 1, "b");
+        let sig_upper = sign_service_request("s", "POST", "/p", None, 1, "b");
+        assert_eq!(sig_lower, sig_upper, "Method should be case-insensitive");
+    }
+
+    #[test]
+    fn test_empty_body_signing() {
+        // Health checks / GETs send empty bodies — ensure this roundtrips
+        let sig = sign_service_request("secret", "GET", "/health", None, 1_700_000_000, "");
+        assert!(verify_service_request_signature(
+            "secret", "GET", "/health", None, 1_700_000_000, "", &sig
+        ));
+    }
+
+    #[test]
+    fn test_query_string_affects_signature() {
+        let sig_no_query = sign_service_request("s", "GET", "/api", None, 1, "");
+        let sig_with_query = sign_service_request("s", "GET", "/api", Some("page=1"), 1, "");
+        assert_ne!(sig_no_query, sig_with_query,
+            "Adding a query string must change the signature");
+    }
+
+    // ====================================================================
+    // Hardened Edge-Case Tests — Event Hash Chain
+    // ====================================================================
+
+    #[test]
+    fn test_event_hash_deterministic() {
+        // Same inputs → identical hash every time (critical for audit replay)
+        let h1 = compute_event_hash(1, "TRANSFER", "actor1", "{}", GENESIS_HASH, "2024-01-01T00:00:00Z");
+        let h2 = compute_event_hash(1, "TRANSFER", "actor1", "{}", GENESIS_HASH, "2024-01-01T00:00:00Z");
+        assert_eq!(h1, h2, "Identical inputs must produce identical hashes");
+    }
+
+    #[test]
+    fn test_tampered_payload_detected() {
+        let original = compute_event_hash(1, "TRANSFER", "user1", r#"{"amount":100}"#, GENESIS_HASH, "2024-01-01T00:00:00Z");
+
+        // Attacker changes amount
+        assert!(!verify_event_hash(1, "TRANSFER", "user1", r#"{"amount":999}"#, GENESIS_HASH, "2024-01-01T00:00:00Z", &original),
+            "Tampered payload must not match original hash");
+    }
+
+    #[test]
+    fn test_tampered_sequence_number_detected() {
+        let original = compute_event_hash(5, "TRANSFER", "user1", "{}", GENESIS_HASH, "2024-01-01T00:00:00Z");
+
+        // Attacker tries to reorder events by changing sequence number
+        assert!(!verify_event_hash(6, "TRANSFER", "user1", "{}", GENESIS_HASH, "2024-01-01T00:00:00Z", &original),
+            "Changed sequence number must invalidate hash");
+    }
+
+    #[test]
+    fn test_previous_hash_affects_event_hash() {
+        let h1 = compute_event_hash(1, "TRANSFER", "u", "{}", "aaa", "t");
+        let h2 = compute_event_hash(1, "TRANSFER", "u", "{}", "bbb", "t");
+        assert_ne!(h1, h2, "Different previous hash must produce different event hash (chain linkage)");
+    }
+
+    // ====================================================================
+    // Hardened Edge-Case Tests — Merkle Tree
+    // ====================================================================
+
+    #[test]
+    fn test_merkle_empty_tree() {
+        // Empty input → None
+        assert!(compute_merkle_root(&[]).is_none(),
+            "Empty hash list must return None");
+        assert!(build_merkle_tree(&[]).is_none(),
+            "Empty hash list must return None for tree");
+    }
+
+    #[test]
+    fn test_merkle_single_element() {
+        let hashes = vec![sha256_hex(b"only_event")];
+        let root = compute_merkle_root(&hashes).unwrap();
+        assert_eq!(root, hashes[0], "Single-element tree root must equal the element itself");
+
+        // Proof for a single element should still verify
+        let proof = generate_merkle_proof(&hashes, 0).unwrap();
+        assert!(verify_merkle_proof(&proof));
+    }
+
+    #[test]
+    fn test_merkle_odd_count() {
+        // 3 elements — tests the duplication/padding logic
+        let hashes = vec![
+            sha256_hex(b"a"),
+            sha256_hex(b"b"),
+            sha256_hex(b"c"),
+        ];
+        let root = compute_merkle_root(&hashes).unwrap();
+        assert!(!root.is_empty());
+
+        // All 3 proofs must verify
+        for i in 0..3 {
+            let proof = generate_merkle_proof(&hashes, i).unwrap();
+            assert!(verify_merkle_proof(&proof), "Proof failed for index {}", i);
+        }
+    }
+
+    #[test]
+    fn test_merkle_proof_rejects_wrong_root() {
+        let hashes = vec![sha256_hex(b"a"), sha256_hex(b"b")];
+        let mut proof = generate_merkle_proof(&hashes, 0).unwrap();
+
+        // Tamper with the root
+        proof.merkle_root = sha256_hex(b"fake_root");
+        assert!(!verify_merkle_proof(&proof), "Proof against a fake root must fail");
+    }
+
+    #[test]
+    fn test_merkle_proof_rejects_wrong_event_hash() {
+        let hashes = vec![sha256_hex(b"a"), sha256_hex(b"b"), sha256_hex(b"c"), sha256_hex(b"d")];
+        let mut proof = generate_merkle_proof(&hashes, 1).unwrap();
+
+        // Attacker substitutes a different event hash
+        proof.event_hash = sha256_hex(b"fake_event");
+        assert!(!verify_merkle_proof(&proof), "Proof with substituted event hash must fail");
+    }
+
+    #[test]
+    fn test_merkle_out_of_bounds_index() {
+        let hashes = vec![sha256_hex(b"a"), sha256_hex(b"b")];
+        assert!(generate_merkle_proof(&hashes, 5).is_none(),
+            "Out-of-bounds index must return None");
+        assert!(generate_merkle_proof(&[], 0).is_none(),
+            "Empty hashes with any index must return None");
+    }
+
+    #[test]
+    fn test_merkle_large_tree() {
+        // 128 elements — exercises multiple tree levels
+        let hashes: Vec<String> = (0..128)
+            .map(|i| sha256_hex(format!("event_{}", i).as_bytes()))
+            .collect();
+        let root = compute_merkle_root(&hashes).unwrap();
+        assert!(!root.is_empty());
+
+        // Spot-check proofs at boundaries
+        for i in [0, 1, 63, 64, 126, 127] {
+            let proof = generate_merkle_proof(&hashes, i).unwrap();
+            assert!(verify_merkle_proof(&proof), "Proof failed for index {} in 128-element tree", i);
+        }
+    }
 }

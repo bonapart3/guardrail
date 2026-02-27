@@ -1332,5 +1332,110 @@ mod tests {
             assert!(verify_merkle_proof(&proof), "Proof verification failed for event {}", i);
         }
     }
+
+    // ====================================================================
+    // Hardened Edge-Case Tests — Hash Chain
+    // ====================================================================
+
+    #[test]
+    fn test_single_event_chain_is_valid() {
+        let actor_id = Uuid::new_v4();
+        let time = Utc::now();
+        let previous = "0".repeat(64);
+        let hash = compute_event_hash(1, &EventType::SystemEvent, &actor_id, &json!({}), &previous, &time);
+
+        let events = vec![MovementEvent {
+            id: Uuid::new_v4(),
+            sequence_number: 1,
+            event_type: EventType::SystemEvent,
+            actor_id,
+            policy_decision_id: None,
+            payload: json!({}),
+            previous_hash: previous,
+            event_hash: hash,
+            anchor_batch_id: None,
+            created_at: time,
+        }];
+
+        assert!(verify_hash_chain(&events), "Single event chain should be valid");
+    }
+
+    #[test]
+    fn test_empty_chain_is_valid() {
+        let events: Vec<MovementEvent> = vec![];
+        assert!(verify_hash_chain(&events), "Empty chain should be valid (nothing to violate)");
+    }
+
+    #[test]
+    fn test_tampered_previous_hash_detected() {
+        let actor_id = Uuid::new_v4();
+        let t1 = Utc::now();
+        let genesis = "0".repeat(64);
+        let h1 = compute_event_hash(1, &EventType::SystemEvent, &actor_id, &json!({}), &genesis, &t1);
+
+        let t2 = Utc::now();
+        let h2 = compute_event_hash(2, &EventType::SystemEvent, &actor_id, &json!({}), &h1, &t2);
+
+        let events = vec![
+            MovementEvent {
+                id: Uuid::new_v4(), sequence_number: 1, event_type: EventType::SystemEvent,
+                actor_id, policy_decision_id: None, payload: json!({}),
+                previous_hash: genesis.clone(), event_hash: h1.clone(),
+                anchor_batch_id: None, created_at: t1,
+            },
+            MovementEvent {
+                id: Uuid::new_v4(), sequence_number: 2, event_type: EventType::SystemEvent,
+                actor_id, policy_decision_id: None, payload: json!({}),
+                // Attacker breaks the chain linkage
+                previous_hash: "fake_previous_hash".to_string(), event_hash: h2,
+                anchor_batch_id: None, created_at: t2,
+            },
+        ];
+
+        assert!(!verify_hash_chain(&events), "Broken chain linkage must be detected");
+    }
+
+    // ====================================================================
+    // Environment Detection Tests
+    // ====================================================================
+
+    #[test]
+    fn test_strict_mode_for_production_environments() {
+        assert!(is_strict_secret_mode("production"));
+        assert!(is_strict_secret_mode("staging"));
+        assert!(is_strict_secret_mode("prod"));
+    }
+
+    #[test]
+    fn test_relaxed_mode_for_development_environments() {
+        assert!(!is_strict_secret_mode("dev"));
+        assert!(!is_strict_secret_mode("development"));
+        assert!(!is_strict_secret_mode("local"));
+        assert!(!is_strict_secret_mode("test"));
+    }
+
+    #[test]
+    fn test_structured_logging_for_production() {
+        assert!(is_structured_logging_env("prod"));
+        assert!(is_structured_logging_env("production"));
+        assert!(is_structured_logging_env("staging"));
+        assert!(!is_structured_logging_env("dev"));
+        assert!(!is_structured_logging_env("development"));
+        assert!(!is_structured_logging_env("local"));
+    }
+
+    #[test]
+    fn test_event_hash_is_deterministic() {
+        let actor_id = Uuid::parse_str("00000000-0000-0000-0000-000000000001").unwrap();
+        let time = chrono::DateTime::parse_from_rfc3339("2024-01-01T00:00:00Z").unwrap().with_timezone(&Utc);
+        let payload = json!({"amount": 100});
+        let previous = "0".repeat(64);
+
+        let h1 = compute_event_hash(1, &EventType::PolicyDecision, &actor_id, &payload, &previous, &time);
+        let h2 = compute_event_hash(1, &EventType::PolicyDecision, &actor_id, &payload, &previous, &time);
+
+        assert_eq!(h1, h2, "Same inputs must always produce same hash (critical for audit replay)");
+        assert_eq!(h1.len(), 64, "SHA-256 hex output must be 64 characters");
+    }
 }
 

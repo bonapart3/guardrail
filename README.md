@@ -86,3 +86,14 @@ Use `SECURITY_BEST_PRACTICES.md` as a summary and `SECURITY_HARDENING.md` as his
 Start here: [docs/AUDIT_HANDBOOK.md](docs/AUDIT_HANDBOOK.md) – single entry point for auditors.
 Threat model: [guardrail-threat-model.md](guardrail-threat-model.md)
 Hardening status: [docs/PRODUCTION_HARDENING_CHECKLIST.md](docs/PRODUCTION_HARDENING_CHECKLIST.md)
+
+## Testing Status
+
+| Layer | Status |
+|-------|--------|
+| Backend unit tests | ✅ Core crypto, hash chain, Merkle, policy engine |
+| Integration tests | ✅ Policy engine full-flow with testcontainers |
+| Fuzz tests | ✅ proptest on policy engine inputs |
+| Frontend E2E | ⚠️ Skeleton only |
+| Contract tests | ⚠️ Needs expansion |
+| Load/perf tests | ❌ Not yet implemented |

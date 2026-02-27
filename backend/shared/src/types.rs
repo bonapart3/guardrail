@@ -365,3 +365,261 @@ impl<T> PaginatedResponse<T> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json;
+
+    // ====================================================================
+    // Enum Serialization — SCREAMING_SNAKE_CASE must roundtrip
+    // ====================================================================
+
+    #[test]
+    fn test_decision_serialization() {
+        assert_eq!(
+            serde_json::to_string(&Decision::Allow).unwrap(),
+            "\"ALLOW\""
+        );
+        assert_eq!(serde_json::to_string(&Decision::Deny).unwrap(), "\"DENY\"");
+        assert_eq!(
+            serde_json::to_string(&Decision::RequireApproval).unwrap(),
+            "\"REQUIRE_APPROVAL\""
+        );
+    }
+
+    #[test]
+    fn test_decision_deserialization() {
+        assert_eq!(
+            serde_json::from_str::<Decision>("\"ALLOW\"").unwrap(),
+            Decision::Allow
+        );
+        assert_eq!(
+            serde_json::from_str::<Decision>("\"DENY\"").unwrap(),
+            Decision::Deny
+        );
+        assert_eq!(
+            serde_json::from_str::<Decision>("\"REQUIRE_APPROVAL\"").unwrap(),
+            Decision::RequireApproval
+        );
+    }
+
+    #[test]
+    fn test_decision_rejects_lowercase() {
+        assert!(
+            serde_json::from_str::<Decision>("\"allow\"").is_err(),
+            "Decision should reject lowercase — API contract is SCREAMING_SNAKE_CASE"
+        );
+    }
+
+    #[test]
+    fn test_identity_type_roundtrip() {
+        for variant in [
+            IdentityType::Human,
+            IdentityType::Agent,
+            IdentityType::Organization,
+        ] {
+            let json = serde_json::to_string(&variant).unwrap();
+            let back: IdentityType = serde_json::from_str(&json).unwrap();
+            assert_eq!(variant, back);
+        }
+    }
+
+    #[test]
+    fn test_action_type_roundtrip() {
+        let types = vec![
+            ActionType::Withdrawal,
+            ActionType::Deposit,
+            ActionType::Transfer,
+            ActionType::Swap,
+            ActionType::Trade,
+            ActionType::ApiCall,
+            ActionType::ConfigChange,
+            ActionType::Custom,
+        ];
+        for t in types {
+            let json = serde_json::to_string(&t).unwrap();
+            let back: ActionType = serde_json::from_str(&json).unwrap();
+            assert_eq!(t, back);
+        }
+    }
+
+    #[test]
+    fn test_approval_status_roundtrip() {
+        for s in [
+            ApprovalStatus::Pending,
+            ApprovalStatus::Approved,
+            ApprovalStatus::Rejected,
+            ApprovalStatus::Expired,
+        ] {
+            let json = serde_json::to_string(&s).unwrap();
+            let back: ApprovalStatus = serde_json::from_str(&json).unwrap();
+            assert_eq!(s, back);
+        }
+    }
+
+    #[test]
+    fn test_anchor_status_roundtrip() {
+        for s in [
+            AnchorStatus::Pending,
+            AnchorStatus::Anchoring,
+            AnchorStatus::Confirmed,
+            AnchorStatus::Failed,
+        ] {
+            let json = serde_json::to_string(&s).unwrap();
+            let back: AnchorStatus = serde_json::from_str(&json).unwrap();
+            assert_eq!(s, back);
+        }
+    }
+
+    #[test]
+    fn test_event_type_all_variants_serialize() {
+        // Ensures no variant is accidentally skipped
+        let types = vec![
+            EventType::PolicyDecision,
+            EventType::IdentityCreated,
+            EventType::IdentityUpdated,
+            EventType::KeyAttached,
+            EventType::KeyDetached,
+            EventType::CredentialAdded,
+            EventType::CredentialUpdated,
+            EventType::ApprovalRequested,
+            EventType::ApprovalGranted,
+            EventType::ApprovalRejected,
+            EventType::PolicyCreated,
+            EventType::PolicyUpdated,
+            EventType::AnchorBatchCreated,
+            EventType::SystemEvent,
+            EventType::SessionRevoked,
+        ];
+        for t in &types {
+            let json = serde_json::to_string(t).unwrap();
+            assert!(json.starts_with('"') && json.ends_with('"'));
+        }
+        assert_eq!(
+            types.len(),
+            15,
+            "If you add a new EventType variant, add a test for it here"
+        );
+    }
+
+    // ====================================================================
+    // ApiResponse
+    // ====================================================================
+
+    #[test]
+    fn test_api_response_success() {
+        let resp = ApiResponse::success("hello");
+        assert!(resp.success);
+        assert_eq!(resp.data, Some("hello"));
+        assert!(resp.error.is_none());
+    }
+
+    #[test]
+    fn test_api_response_error() {
+        let resp = ApiResponse::<()>::error("NOT_FOUND", "Identity not found");
+        assert!(!resp.success);
+        assert!(resp.data.is_none());
+        let err = resp.error.unwrap();
+        assert_eq!(err.code, "NOT_FOUND");
+        assert_eq!(err.message, "Identity not found");
+        assert!(err.details.is_none());
+    }
+
+    #[test]
+    fn test_api_response_serializes() {
+        let resp = ApiResponse::success(42);
+        let json = serde_json::to_string(&resp).unwrap();
+        assert!(json.contains("\"success\":true"));
+        assert!(json.contains("\"data\":42"));
+    }
+
+    // ====================================================================
+    // PaginatedResponse — pagination math
+    // ====================================================================
+
+    #[test]
+    fn test_pagination_exact_fit() {
+        let resp = PaginatedResponse::new(vec![1, 2, 3], 30, 1, 10);
+        assert_eq!(resp.total_pages, 3);
+    }
+
+    #[test]
+    fn test_pagination_with_remainder() {
+        let resp = PaginatedResponse::new(vec![1], 31, 4, 10);
+        assert_eq!(
+            resp.total_pages, 4,
+            "31 items / 10 per page = 4 pages (ceil)"
+        );
+    }
+
+    #[test]
+    fn test_pagination_single_item() {
+        let resp = PaginatedResponse::new(vec![1], 1, 1, 10);
+        assert_eq!(resp.total_pages, 1);
+    }
+
+    #[test]
+    fn test_pagination_zero_items() {
+        let resp = PaginatedResponse::<()>::new(vec![], 0, 1, 10);
+        assert_eq!(resp.total_pages, 0);
+        assert_eq!(resp.items.len(), 0);
+    }
+
+    #[test]
+    fn test_pagination_preserves_metadata() {
+        let resp = PaginatedResponse::new(vec!["a", "b"], 100, 3, 25);
+        assert_eq!(resp.page, 3);
+        assert_eq!(resp.per_page, 25);
+        assert_eq!(resp.total, 100);
+        assert_eq!(resp.total_pages, 4);
+    }
+
+    // ====================================================================
+    // Complex Type Serialization
+    // ====================================================================
+
+    #[test]
+    fn test_check_action_request_deserializes() {
+        let json = r#"{
+            "identity_id": "00000000-0000-0000-0000-000000000001",
+            "action": {
+                "action_type": "WITHDRAWAL",
+                "amount": "50000",
+                "asset": "USDC",
+                "source_address": null,
+                "target_address": "0xabc",
+                "metadata": {}
+            },
+            "context": {
+                "ip_address": "1.2.3.4",
+                "device_id": null,
+                "user_agent": "bot/1.0",
+                "geo_location": null,
+                "timestamp": "2024-01-01T00:00:00Z",
+                "session_id": null,
+                "metadata": {}
+            }
+        }"#;
+
+        let req: CheckActionRequest = serde_json::from_str(json).unwrap();
+        assert_eq!(req.action.action_type, ActionType::Withdrawal);
+        assert_eq!(req.action.amount.as_deref(), Some("50000"));
+        assert_eq!(req.action.asset.as_deref(), Some("USDC"));
+        assert_eq!(req.context.ip_address.as_deref(), Some("1.2.3.4"));
+    }
+
+    #[test]
+    fn test_create_identity_request_minimal() {
+        let json = r#"{
+            "identity_type": "AGENT",
+            "display_name": "Trading Bot v1"
+        }"#;
+
+        let req: CreateIdentityRequest = serde_json::from_str(json).unwrap();
+        assert_eq!(req.identity_type, IdentityType::Agent);
+        assert_eq!(req.display_name, "Trading Bot v1");
+        assert!(req.external_id.is_none());
+        assert!(req.metadata.is_none());
+    }
+}

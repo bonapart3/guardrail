@@ -187,3 +187,240 @@ impl GuardRailError {
 
 /// Result type alias for GuardRail operations
 pub type Result<T> = std::result::Result<T, GuardRailError>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ====================================================================
+    // Status Code Mapping — every HTTP status code must be correct
+    // ====================================================================
+
+    #[test]
+    fn test_authentication_errors_are_401() {
+        assert_eq!(
+            GuardRailError::Authentication("bad creds".into()).status_code(),
+            401
+        );
+        assert_eq!(
+            GuardRailError::InvalidToken("expired".into()).status_code(),
+            401
+        );
+        assert_eq!(GuardRailError::TokenExpired.status_code(), 401);
+        assert_eq!(
+            GuardRailError::Unauthorized("no access".into()).status_code(),
+            401
+        );
+    }
+
+    #[test]
+    fn test_authorization_errors_are_403() {
+        assert_eq!(
+            GuardRailError::Authorization("insufficient role".into()).status_code(),
+            403
+        );
+    }
+
+    #[test]
+    fn test_not_found_errors_are_404() {
+        assert_eq!(
+            GuardRailError::IdentityNotFound("id1".into()).status_code(),
+            404
+        );
+        assert_eq!(
+            GuardRailError::PolicyNotFound("id2".into()).status_code(),
+            404
+        );
+        assert_eq!(
+            GuardRailError::EventNotFound("id3".into()).status_code(),
+            404
+        );
+        assert_eq!(
+            GuardRailError::ApprovalNotFound("id4".into()).status_code(),
+            404
+        );
+        assert_eq!(
+            GuardRailError::AnchorNotFound("id5".into()).status_code(),
+            404
+        );
+        assert_eq!(
+            GuardRailError::NotFound("generic".into()).status_code(),
+            404
+        );
+    }
+
+    #[test]
+    fn test_validation_errors_are_400() {
+        assert_eq!(
+            GuardRailError::Validation("bad data".into()).status_code(),
+            400
+        );
+        assert_eq!(
+            GuardRailError::InvalidField {
+                field: "email".into(),
+                message: "required".into()
+            }
+            .status_code(),
+            400
+        );
+        assert_eq!(
+            GuardRailError::InvalidInput("garbage".into()).status_code(),
+            400
+        );
+        assert_eq!(
+            GuardRailError::InvalidRego("syntax".into()).status_code(),
+            400
+        );
+    }
+
+    #[test]
+    fn test_conflict_errors_are_409() {
+        assert_eq!(
+            GuardRailError::IdentityAlreadyExists("dup".into()).status_code(),
+            409
+        );
+        assert_eq!(
+            GuardRailError::KeyAlreadyBound("key".into()).status_code(),
+            409
+        );
+        assert_eq!(GuardRailError::ApprovalAlreadyProcessed.status_code(), 409);
+        assert_eq!(
+            GuardRailError::Conflict("resource".into()).status_code(),
+            409
+        );
+    }
+
+    #[test]
+    fn test_approval_expired_is_410() {
+        assert_eq!(GuardRailError::ApprovalExpired.status_code(), 410);
+    }
+
+    #[test]
+    fn test_rate_limit_is_429() {
+        assert_eq!(GuardRailError::RateLimitExceeded.status_code(), 429);
+    }
+
+    #[test]
+    fn test_external_service_errors_are_502() {
+        assert_eq!(
+            GuardRailError::ExternalService("timeout".into()).status_code(),
+            502
+        );
+        assert_eq!(
+            GuardRailError::KycProvider("down".into()).status_code(),
+            502
+        );
+        assert_eq!(
+            GuardRailError::ServiceUnavailable("maintenance".into()).status_code(),
+            502
+        );
+    }
+
+    #[test]
+    fn test_not_implemented_is_501() {
+        assert_eq!(
+            GuardRailError::NotImplemented("feature X".into()).status_code(),
+            501
+        );
+    }
+
+    #[test]
+    fn test_internal_errors_are_500() {
+        assert_eq!(GuardRailError::Internal("panic".into()).status_code(), 500);
+        assert_eq!(
+            GuardRailError::PolicyEvaluation("crash".into()).status_code(),
+            500
+        );
+        assert_eq!(GuardRailError::HashChainViolation(42).status_code(), 500);
+        assert_eq!(
+            GuardRailError::BlockchainTransaction("failed".into()).status_code(),
+            500
+        );
+        assert_eq!(
+            GuardRailError::ChainAnchor("error".into()).status_code(),
+            500
+        );
+    }
+
+    // ====================================================================
+    // Error Code Mapping — every API code must be a non-empty string
+    // ====================================================================
+
+    #[test]
+    fn test_all_error_codes_are_screaming_snake_case() {
+        let errors: Vec<GuardRailError> = vec![
+            GuardRailError::Authentication("x".into()),
+            GuardRailError::Authorization("x".into()),
+            GuardRailError::InvalidToken("x".into()),
+            GuardRailError::TokenExpired,
+            GuardRailError::Unauthorized("x".into()),
+            GuardRailError::IdentityNotFound("x".into()),
+            GuardRailError::IdentityAlreadyExists("x".into()),
+            GuardRailError::KeyAlreadyBound("x".into()),
+            GuardRailError::PolicyNotFound("x".into()),
+            GuardRailError::PolicyEvaluation("x".into()),
+            GuardRailError::InvalidRego("x".into()),
+            GuardRailError::EventNotFound("x".into()),
+            GuardRailError::HashChainViolation(1),
+            GuardRailError::ApprovalNotFound("x".into()),
+            GuardRailError::ApprovalAlreadyProcessed,
+            GuardRailError::ApprovalExpired,
+            GuardRailError::AnchorNotFound("x".into()),
+            GuardRailError::BlockchainTransaction("x".into()),
+            GuardRailError::ChainAnchor("x".into()),
+            GuardRailError::Validation("x".into()),
+            GuardRailError::InvalidField {
+                field: "f".into(),
+                message: "m".into(),
+            },
+            GuardRailError::InvalidInput("x".into()),
+            GuardRailError::KycProvider("x".into()),
+            GuardRailError::ExternalService("x".into()),
+            GuardRailError::ServiceUnavailable("x".into()),
+            GuardRailError::NotFound("x".into()),
+            GuardRailError::Internal("x".into()),
+            GuardRailError::NotImplemented("x".into()),
+            GuardRailError::RateLimitExceeded,
+            GuardRailError::Conflict("x".into()),
+        ];
+
+        for err in &errors {
+            let code = err.error_code();
+            assert!(
+                !code.is_empty(),
+                "Error code must not be empty for {:?}",
+                err
+            );
+            assert!(
+                code.chars().all(|c| c.is_ascii_uppercase() || c == '_'),
+                "Error code '{}' must be SCREAMING_SNAKE_CASE for {:?}",
+                code,
+                err
+            );
+        }
+    }
+
+    // ====================================================================
+    // Display / Error Messages
+    // ====================================================================
+
+    #[test]
+    fn test_error_display_contains_context() {
+        let err = GuardRailError::IdentityNotFound("user_123".into());
+        let msg = format!("{}", err);
+        assert!(
+            msg.contains("user_123"),
+            "Error message should contain the identity ID"
+        );
+    }
+
+    #[test]
+    fn test_hash_chain_violation_contains_sequence() {
+        let err = GuardRailError::HashChainViolation(42);
+        let msg = format!("{}", err);
+        assert!(
+            msg.contains("42"),
+            "Should contain the violation sequence number"
+        );
+    }
+}

@@ -1,8 +1,9 @@
 # GuardRail - Progress Log
 
-## 2025-12-25 - MVP COMPLETE 
+## 2025-12-25 - MVP COMPLETE
 
 ### Summary
+
 Full MVP implementation complete. All core services, frontend console, smart contracts, SDKs, and CI/CD pipeline implemented.
 
 ---
@@ -10,6 +11,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
 ## Session 1: Foundation Setup
 
 ### Completed
+
 - Created comprehensive project plan and architecture docs
 - Set up Rust Cargo workspace with all backend services
 - Implemented shared types crate with:
@@ -26,6 +28,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
 - Set up Docker Compose for local development
 
 ### Files Created
+
 - `/docs/PLAN.md` - Full requirements and stack
 - `/docs/ARCHITECTURE.md` - System design
 - `/docs/TODO.md` - Task queue
@@ -39,6 +42,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
 ## Session 2: Core Services
 
 ### Completed
+
 - **Identity Service** (Rust/Axum):
   - Full CRUD for identities
   - Key attachment/detachment
@@ -59,6 +63,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
   - `agent_trading.rego` - agent limits, strategy whitelists, co-signature
 
 ### Files Created
+
 - `/backend/identity-service/` - Full implementation
 - `/backend/policy-engine/` - Full implementation
 - `/backend/policy-engine/policies/` - Sample policies
@@ -68,6 +73,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
 ## Session 3: Event Sourcing & Blockchain
 
 ### Completed
+
 - **Movement Ledger** (Rust/Axum):
   - Event sourcing infrastructure
   - Hash-chaining for tamper-evidence
@@ -88,6 +94,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
   - Stats and monitoring endpoints
 
 ### Files Created
+
 - `/backend/movement-ledger/` - Full implementation
 - `/backend/chain-anchor/` - Full implementation
 
@@ -96,6 +103,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
 ## Session 4: API Gateway & Frontend
 
 ### Completed
+
 - **API Gateway** (Rust/Axum):
   - JWT authentication middleware
   - API key authentication middleware
@@ -112,6 +120,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
   - Full API client integration
 
 ### Files Created
+
 - `/backend/api-gateway/` - Full implementation
 - `/frontend/` - Complete Next.js app
 
@@ -120,6 +129,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
 ## Session 5: Smart Contracts & SDKs
 
 ### Completed
+
 - **Ethereum Contract** (`GuardRailAnchor.sol`):
   - Batch storage with Merkle roots
   - Authorized anchors management
@@ -146,6 +156,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
   - Error handling
 
 ### Files Created
+
 - `/contracts/ethereum/GuardRailAnchor.sol`
 - `/contracts/solana/programs/guardrail/`
 - `/sdk/typescript/`
@@ -156,6 +167,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
 ## Session 6: DevOps & Polish
 
 ### Completed
+
 - CI/CD pipeline (GitHub Actions):
   - Backend lint, format, test, build
   - Frontend lint, typecheck, build
@@ -170,6 +182,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
   - Updated README with quick start
 
 ### Files Created
+
 - `/.github/workflows/ci.yml`
 - `/.github/workflows/deploy.yml`
 - `/scripts/start.sh`
@@ -181,6 +194,7 @@ Full MVP implementation complete. All core services, frontend console, smart con
 ## Session 7: Policy Packs, Approvals, and Bot Integrations (2026-02-11)
 
 ### Completed
+
 - Policy engine now creates approval records when decisions are `REQUIRE_APPROVAL`, embedding reasons and required approvers in the stored action payload; 24h expiry defaults.
 - Approvals API shipped: `GET /api/v1/approvals`, `POST /api/v1/approvals/:id/approve`, `POST /api/v1/approvals/:id/reject`, proxied via API Gateway.
 - Frontend approvals page surfaces decision id, required approvers, and reasons for transparency.
@@ -188,12 +202,40 @@ Full MVP implementation complete. All core services, frontend console, smart con
 - Added runnable bot integrations and smoke test: `sdk/typescript/examples/ai-trading-bot.ts`, `sdk/python/examples/ai_trading_bot.py`, `scripts/smoke_decision.mjs`.
 
 ### Files Touched
+
 - `backend/policy-engine/src/main.rs`
 - `backend/api-gateway/src/main.rs`
 - `backend/policy-engine/policy-packs/*`
 - `frontend/app/(dashboard)/approvals/page.tsx`
 - `docs/POLICY_PACKS.md`, `docs/REFERENCE_INTEGRATION.md`, `README.md`
 - `scripts/smoke_decision.mjs`
+
+---
+
+## Session 8: Testing Hardening & Doc Accuracy (2026-02-27)
+
+### Completed
+
+- **Codebase vs. Docs Audit**: Full comparison of all documentation against actual implementation. Identified and categorized all gaps.
+- **Doc Accuracy Fixes**:
+  - Fixed `sdks/` → `sdk/` directory reference in ARCHITECTURE.md
+  - Fixed mTLS → HMAC-SHA256 claim in ARCHITECTURE.md
+  - Qualified all performance targets as unverified in ARCHITECTURE.md
+  - Moved KYC adapter and Kafka/WebSocket claims to "Future Roadmap" in PLAN.md
+  - Added Testing Status table to README.md
+- **60 New Unit Tests** added across security-critical modules:
+  - `shared/src/crypto.rs`: 17 tests (HMAC edge cases, hash chain tamper detection, Merkle tree boundaries)
+  - `shared/src/errors.rs`: 14 tests (HTTP status code mapping, error code format, display messages)
+  - `shared/src/types.rs`: 22 tests (serde roundtrips, API response constructors, pagination math, request deserialization)
+  - `movement-ledger/src/main.rs`: 7 tests (chain edge cases, env detection, hash determinism)
+- **Training Library** created at `docs/training/` with Rust testing basics, Merkle tree explainer, and HMAC auth explainer.
+
+### Files Touched
+
+- `backend/shared/src/crypto.rs`, `errors.rs`, `types.rs`
+- `backend/movement-ledger/src/main.rs`
+- `docs/ARCHITECTURE.md`, `docs/PLAN.md`, `README.md`
+- `docs/training/` (new directory, 4 files)
 
 ---
 
@@ -231,19 +273,24 @@ Full MVP implementation complete. All core services, frontend console, smart con
 ## Stats
 
 - **Backend Services**: 5
-- **Rust Lines of Code**: ~4,000
+- **Rust Lines of Code**: ~5,500+
+- **Unit Tests**: 87+ (across shared, policy-engine, identity-service, movement-ledger)
+- **Integration Tests**: 1 (policy engine full-flow with testcontainers)
+- **Fuzz/Property Tests**: 4 (policy engine via proptest)
 - **Frontend Components**: 25+
 - **API Endpoints**: 30+
 - **Database Tables**: 11
 - **Smart Contracts**: 2
 - **SDKs**: 2 (TypeScript, Python)
+- **Rego Policy Test Files**: 6
 
 ---
 
 ## Next Steps
 
-1. **Testing**: Add comprehensive unit and integration tests
-2. **Deployment**: Deploy to staging environment
-3. **Documentation**: Generate OpenAPI spec, write deployment guide
-4. **Security Audit**: Review authentication and authorization
-5. **Performance**: Load testing and optimization
+1. **Run Tests**: Install MSVC Build Tools or run `cargo test --workspace` in Docker/CI to validate all 87+ tests
+2. **Integration Tests**: Full pipeline (identity → check → ledger → anchor) integration test
+3. **Performance Benchmarks**: Use `criterion` or `k6` to produce real latency numbers
+4. **Contract Testing**: Expand Foundry and Anchor test suites
+5. **Coverage Reporting**: Set up `cargo tarpaulin` for coverage badges
+6. **External Audit**: Send polished package to TrustSec
