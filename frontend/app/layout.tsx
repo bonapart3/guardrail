@@ -15,11 +15,11 @@ const mono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'Veridicus GuardRail — Policy Engine for Autonomous Finance',
+  title: 'Veridicus — Policy Engine for Autonomous Finance',
   description:
-    'Veridicus GuardRail is the trust layer between AI agents and real money. Drop-in policy enforcement, tamper-evident audit trails, and cross-chain Merkle anchoring for exchanges, trading desks, and RWA platforms.',
+    'Veridicus is the trust layer between AI agents and real money. Drop-in policy enforcement, tamper-evident audit trails, and cross-chain Merkle anchoring for exchanges, trading desks, and RWA platforms.',
   keywords: [
-    'veridicus guardrail',
+    'veridicus',
     'AI agent compliance',
     'crypto policy engine',
     'autonomous finance',
@@ -34,15 +34,15 @@ export const metadata: Metadata = {
   ],
   authors: [{ name: 'Veridicus' }],
   openGraph: {
-    title: 'Veridicus GuardRail — Policy Engine for Autonomous Finance',
+    title: 'Veridicus — Policy Engine for Autonomous Finance',
     description:
       'The trust layer between AI agents and real money. Policy enforcement, audit trails, and cross-chain anchoring.',
     type: 'website',
-    siteName: 'Veridicus GuardRail',
+    siteName: 'Veridicus',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Veridicus GuardRail — Policy Engine for Autonomous Finance',
+    title: 'Veridicus — Policy Engine for Autonomous Finance',
     description:
       'The trust layer between AI agents and real money. Policy enforcement, audit trails, and cross-chain anchoring.',
   },

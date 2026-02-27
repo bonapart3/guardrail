@@ -106,8 +106,7 @@ function NavBar() {
         <Link href="/" className="nav__brand">
           <Shield className="nav__icon" />
           <span className="nav__name">
-            <span className="nav__name-pre">Veridicus</span>
-            <span className="nav__name-main">GuardRail</span>
+            <span className="nav__name-main">Veridicus</span>
           </span>
         </Link>
 
@@ -194,7 +193,7 @@ function Hero() {
 
         {/* Subtitle */}
         <p className="hero__sub">
-          Veridicus GuardRail is the trust layer between AI agents and real money.
+          Veridicus is the trust layer between AI agents and real money.
           Drop-in policy enforcement, tamper-evident audit trails, and cross-chain
           Merkle anchoring — so your bots move fast without breaking compliance.
         </p>
@@ -534,7 +533,7 @@ function SecuritySection() {
           Built for audit, designed for trust
         </h2>
         <p className="section__sub">
-          GuardRail is infrastructure for compliance-critical systems. Security
+          Veridicus is infrastructure for compliance-critical systems. Security
           isn&apos;t a feature — it&apos;s the foundation.
         </p>
 
@@ -577,7 +576,7 @@ function Tokenomics() {
           Native utility, not just governance
         </h2>
         <p className="section__sub">
-          GuardRail&apos;s trust model is secured and decentralized through the $GUARD token —
+          Veridicus&apos;s trust model is secured and decentralized through the $GUARD token —
           required for node staking, protocol fee burns, and DAO governance.
         </p>
 
@@ -643,7 +642,7 @@ function Footer() {
             Ready to secure autonomous finance?
           </h2>
           <p className="footer__cta-sub">
-            Whether you&apos;re a trading desk, exchange, or DeFi protocol — GuardRail
+            Whether you&apos;re a trading desk, exchange, or DeFi protocol — Veridicus
             gives your AI agents the guardrails to move real money with confidence.
           </p>
           <div className="footer__cta-buttons">
@@ -664,7 +663,7 @@ function Footer() {
         <div className="footer__bottom-inner">
           <div className="footer__brand">
             <Shield className="footer__brand-icon" />
-            <span>Veridicus GuardRail</span>
+            <span>Veridicus</span>
             <span className="footer__sep">·</span>
             <span>Policy engine for autonomous finance</span>
           </div>
