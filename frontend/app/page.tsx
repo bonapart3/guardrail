@@ -169,7 +169,7 @@ function Hero() {
       {/* Background image */}
       <div className="hero__backdrop">
         <Image
-          src="/hero-backdrop.png"
+          src="/hero-forest.png"
           alt=""
           fill
           priority
