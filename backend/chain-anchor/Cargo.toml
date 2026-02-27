@@ -31,4 +31,4 @@ solana-sdk = { workspace = true }
 sha2 = { workspace = true }
 mpl-bubblegum = { workspace = true, optional = true }
 spl-account-compression = { workspace = true, optional = true }
-bincode = "2.0.1"
+bincode = "3.0.0"
