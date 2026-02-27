@@ -7,11 +7,14 @@ Anchor version: `0.29.0`
 Status: Completed manual static review (default build path)
 
 ## Scope
+
 Manual review of all instruction handlers and account constraints in `contracts/solana/programs/guardrail/src/lib.rs`, plus config cross-checks in:
+
 - `contracts/solana/programs/guardrail/Cargo.toml`
 - `contracts/solana/Anchor.toml`
 
 ## Method
+
 - Reviewed signer and authorization logic per instruction.
 - Reviewed PDA seed/bump constraints, mutability, and close behavior.
 - Reviewed arithmetic safety and state transition guards.
@@ -47,6 +50,7 @@ Manual review of all instruction handlers and account constraints in `contracts/
 ## Open Findings
 
 ### GR-SOL-R1 (Medium) - Compressed path is not currently buildable/reviewable
+
 - Evidence:
   - `store_batch_compressed` is gated by `#[cfg(feature = "compressed-nfts")]` in `contracts/solana/programs/guardrail/src/lib.rs:81`.
   - `contracts/solana/programs/guardrail/Cargo.toml` does not define `compressed-nfts` in `[features]`.
@@ -57,6 +61,7 @@ Manual review of all instruction handlers and account constraints in `contracts/
   - Fully implement it (feature declaration, account/event types, explicit tests, and docs) before enabling.
 
 ### GR-SOL-R2 (Medium) - Missing Anchor tests for critical authz gates
+
 - Evidence:
   - `contracts/solana` currently has no Anchor test suite files.
 - Risk: High-value invariants (unauthorized anchor rejection, pause gate enforcement, revoke behavior) are not regression-tested.
@@ -68,6 +73,7 @@ Manual review of all instruction handlers and account constraints in `contracts/
     - duplicate `batch_id` init failure path
 
 ### GR-SOL-R3 (Low) - Program ID config drift risk
+
 - Evidence:
   - `declare_id!` in `contracts/solana/programs/guardrail/src/lib.rs:3` differs from placeholder IDs in `contracts/solana/Anchor.toml`.
 - Risk: Operational mistakes during deploy/test (wrong program ID wiring) can break verification workflows or cause operator confusion.
@@ -84,6 +90,7 @@ Manual review of all instruction handlers and account constraints in `contracts/
 | GR-SOL-005: `new_anchor` default key hygiene | Closed | Non-default guard in `contracts/solana/programs/guardrail/src/lib.rs:153` |
 
 ## Next Actions
+
 1. Implement or remove the compressed path before external audit scoping.
 2. Add Anchor tests for authz, pause, and revocation invariants.
 3. Record deployed upgrade-authority evidence and final program IDs alongside this checklist.

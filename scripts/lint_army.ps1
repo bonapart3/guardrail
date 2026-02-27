@@ -1,9 +1,9 @@
-Write-Host "Deploying Grammar and Lint Army..."
-# Fix rust fluff
+i Write-Host "Deploying Grammar and Lint"
+# 
 $env:SQLX_OFFLINE="true"
 cargo clippy --workspace --fix --allow-dirty --allow-no-vcs
 
-# Run markdown linters (auto-fix where possible)
+# Run markdown linters 
 npx --yes markdownlint-cli "docs/**/*.md" --fix
 
 # Run spell checker

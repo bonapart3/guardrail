@@ -15,6 +15,7 @@ GuardRail uses three advanced security testing techniques to catch bugs that tra
 **Miri** is like a super-strict code reviewer that checks your Rust code for memory safety violations.
 
 ### What It Does
+
 - Runs your tests in a special interpreter
 - Detects bugs like:
   - **Use-after-free**: Accessing memory that's been deallocated
@@ -49,6 +50,7 @@ cargo +nightly miri test
 ```
 
 ### When to Use Miri
+
 - ✅ Before merging PRs (runs automatically in CI)
 - ✅ When writing `unsafe` code
 - ✅ When debugging mysterious crashes
@@ -61,6 +63,7 @@ cargo +nightly miri test
 **Fuzzing** is automated testing that throws millions of random inputs at your code to find crashes.
 
 ### What It Does
+
 - Generates random/malformed inputs
 - Feeds them to your functions
 - Detects:
@@ -102,6 +105,7 @@ cargo fuzz run vc_verification -- -max_total_time=300
 ### Our Fuzz Targets
 
 #### 1. `policy_eval` - Policy Engine Fuzzing
+
 **What it tests**: Policy evaluation with random JSON inputs
 
 ```bash
@@ -109,6 +113,7 @@ cargo fuzz run policy_eval
 ```
 
 **Example inputs it generates**:
+
 - `{"action": {"type": "WITHDRAWAL", "amount": "999999999999999"}}`
 - `{"identity_id": "not-a-uuid"}`
 - `{"action": {"type": "\u0000\u0000\u0000"}}`
@@ -116,6 +121,7 @@ cargo fuzz run policy_eval
 **What it catches**: Panics in JSON parsing, amount parsing, UUID validation
 
 #### 2. `solana_anchor` - Blockchain Anchoring Fuzzing
+
 **What it tests**: Solana batch anchoring with random byte inputs
 
 ```bash
@@ -123,6 +129,7 @@ cargo fuzz run solana_anchor
 ```
 
 **Example inputs it generates**:
+
 - Merkle roots that aren't 32 bytes
 - Event counts of 0 or 4 billion
 - Invalid UUID batch IDs
@@ -130,6 +137,7 @@ cargo fuzz run solana_anchor
 **What it catches**: Assertion failures, overflow panics, invalid hex encoding
 
 #### 3. `vc_verification` - Verifiable Credential Fuzzing
+
 **What it tests**: VC verification with malformed credentials
 
 ```bash
@@ -137,6 +145,7 @@ cargo fuzz run vc_verification
 ```
 
 **Example inputs it generates**:
+
 - `{"issuer": "did::::::"}`
 - `{"@context": null}`
 - Credentials with missing required fields
@@ -148,6 +157,7 @@ cargo fuzz run vc_verification
 ## Real-World Example: How Fuzzing Saved Us
 
 ### The Bug
+
 Our Solana anchoring code had this:
 
 ```rust
@@ -159,11 +169,14 @@ pub fn anchor_batch(merkle_root: &str, event_count: u32) -> Result<()> {
 ```
 
 ### What Fuzzing Found
+
 After 30 seconds, fuzzing generated:
+
 - `merkle_root = "abc"` → Panic! (odd-length hex)
 - `merkle_root = "00"` → Panic! (not 32 bytes)
 
 ### The Fix
+
 ```rust
 pub fn anchor_batch(merkle_root: &str, event_count: u32) -> Result<()> {
     if merkle_root.len() != 64 {
@@ -195,6 +208,7 @@ jobs:
 ```
 
 ### What Happens in CI
+
 1. **Push code** → GitHub Actions triggers
 2. **Miri runs** → Catches undefined behavior (fails build if found)
 3. **Fuzzing runs** → 5 minutes per target (uploads crash artifacts if found)
@@ -206,16 +220,19 @@ jobs:
 ## Performance Impact
 
 ### Miri
+
 - **Build time**: +30 seconds per package
 - **Runtime overhead**: None (dev-only tool)
 - **When it runs**: Only in CI and local testing
 
 ### Fuzzing
+
 - **CI time**: 15 minutes total (3 targets × 5 min each)
 - **Runtime overhead**: None (dev-only tool)
 - **When it runs**: Only in CI and local testing
 
 ### Production Builds
+
 - ✅ **Zero overhead** - These tools don't run in production
 - ✅ **No bloat** - No code added to release binaries
 - ✅ **Same performance** - Optimizations unchanged
@@ -225,6 +242,7 @@ jobs:
 ## When to Add New Fuzz Targets
 
 Add a new fuzz target when you:
+
 1. **Parse external input** (JSON, hex, base64, etc.)
 2. **Handle untrusted data** (user uploads, API requests)
 3. **Implement crypto** (hashing, signing, verification)
@@ -278,6 +296,7 @@ cargo fuzz cmin policy_eval
 ## FAQ
 
 ### Q: Do I need to install anything?
+
 **A**: Only if running locally. CI handles it automatically.
 
 ```bash
@@ -289,12 +308,15 @@ cargo install cargo-fuzz
 ```
 
 ### Q: How long should I fuzz?
-**A**: 
+
+**A**:
+
 - **Quick check**: 1 minute (`-max_total_time=60`)
 - **CI**: 5 minutes (current setting)
 - **Deep dive**: 1 hour+ (overnight on dedicated machine)
 
 ### Q: What if Miri is too slow?
+
 **A**: Run on specific packages only:
 
 ```bash
@@ -303,7 +325,9 @@ cargo miri test                              # Slow (all packages)
 ```
 
 ### Q: Can fuzzing find all bugs?
+
 **A**: No, but it finds bugs humans miss:
+
 - ✅ Parsing errors, panics, crashes
 - ✅ Edge cases (empty strings, huge numbers)
 - ❌ Logic bugs (wrong calculation, incorrect business logic)
@@ -334,6 +358,7 @@ bash scripts/security/run_rego_policy_checks.sh
 ```
 
 What this enforces:
+
 - `opa fmt --fail` on each policy and test file
 - `regal lint` across packs/tests
 - `opa test --coverage --threshold 90` per pack
