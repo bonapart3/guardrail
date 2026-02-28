@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: guardrail-prod
+  labels:
+    name: guardrail-prod
+    environment: production

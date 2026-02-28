@@ -1,0 +1,346 @@
+name: Deploy Production
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      skip_tests:
+        description: 'Skip tests and deploy directly (use only in emergencies)'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+
+concurrency:
+  group: production-deployment
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ${{ github.repository_owner }}/guardrail
+  DOCKER_BUILD_CONTEXT: .
+
+jobs:
+  # ==========================================================================
+  # SECURITY & COMPLIANCE CHECKS
+  # ==========================================================================
+  security-checks:
+    name: Security Scan & Compliance
+    runs-on: ubuntu-latest
+    if: github.event.inputs.skip_tests != 'true'
+    steps:
+      - uses: actions/checkout@v6
+      
+      - name: Run Trivy vulnerability scan
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'sarif'
+          output: 'trivy-results.sarif'
+          severity: 'CRITICAL,HIGH'
+      
+      - name: Upload Trivy results
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: 'trivy-results.sarif'
+      
+      - name: Dependency check (Cargo audit)
+        run: |
+          cargo install cargo-audit
+          cargo audit --deny warnings
+
+  # ==========================================================================
+  # BUILD AND PUSH IMAGES TO REGISTRY
+  # ==========================================================================
+  build-push-images:
+    name: Build & Push Docker Images
+    runs-on: ubuntu-latest
+    needs: security-checks
+    if: always() && (needs.security-checks.result == 'success' || github.event.inputs.skip_tests == 'true')
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      backend_image: ${{ steps.meta-backend.outputs.tags }}
+      frontend_image: ${{ steps.meta-frontend.outputs.tags }}
+      image_digest: ${{ steps.build-backend.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v6
+      
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      
+      - name: Extract metadata (backend)
+        id: meta-backend
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-backend
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix={{branch}}-
+            type=ref,event=branch
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+      
+      - name: Extract metadata (frontend)
+        id: meta-frontend
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-frontend
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix={{branch}}-
+            type=ref,event=branch
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+      
+      - name: Build and push backend
+        id: build-backend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          push: true
+          tags: ${{ steps.meta-backend.outputs.tags }}
+          labels: ${{ steps.meta-backend.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            BUILDKIT_INLINE_CACHE=1
+      
+      - name: Build and push frontend
+        id: build-frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          push: true
+          tags: ${{ steps.meta-frontend.outputs.tags }}
+          labels: ${{ steps.meta-frontend.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            NEXT_PUBLIC_API_URL=${{ secrets.PROD_API_URL }}
+            BUILDKIT_INLINE_CACHE=1
+
+  # ==========================================================================
+  # DEPLOY TO KUBERNETES (PRIMARY)
+  # ==========================================================================
+  deploy-k8s-production:
+    name: Deploy to Kubernetes (Production)
+    runs-on: ubuntu-latest
+    needs: build-push-images
+    environment: production
+    steps:
+      - uses: actions/checkout@v6
+      
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v4
+      
+      - name: Configure kubectl
+        run: |
+          mkdir -p $HOME/.kube
+          echo "${{ secrets.KUBE_CONFIG }}" | base64 -d > $HOME/.kube/config
+          chmod 600 $HOME/.kube/config
+      
+      - name: Update image in deployment manifests
+        run: |
+          sed -i "s|IMAGE_BACKEND|${{ needs.build-push-images.outputs.backend_image }}|g" infrastructure/k8s/production/deployment.yaml
+          sed -i "s|IMAGE_FRONTEND|${{ needs.build-push-images.outputs.frontend_image }}|g" infrastructure/k8s/production/deployment.yaml
+      
+      - name: Apply Kubernetes manifests
+        run: |
+          kubectl apply -f infrastructure/k8s/production/namespace.yaml
+          kubectl apply -f infrastructure/k8s/production/configmap.yaml
+          kubectl apply -f infrastructure/k8s/production/secret.yaml
+          kubectl apply -f infrastructure/k8s/production/deployment.yaml
+          kubectl apply -f infrastructure/k8s/production/service.yaml
+          kubectl apply -f infrastructure/k8s/production/ingress.yaml
+      
+      - name: Wait for rollout
+        run: |
+          kubectl rollout status deployment/api-gateway -n guardrail-prod --timeout=5m
+          kubectl rollout status deployment/frontend -n guardrail-prod --timeout=5m
+      
+      - name: Verify pod readiness
+        run: |
+          kubectl get pods -n guardrail-prod
+          kubectl describe pods -n guardrail-prod | grep -A 5 "Conditions"
+
+  # ==========================================================================
+  # DEPLOY TO DOCKER COMPOSE (FALLBACK)
+  # ==========================================================================
+  deploy-compose-production:
+    name: Deploy via Docker Compose (VPS Fallback)
+    runs-on: ubuntu-latest
+    needs: build-push-images
+    if: failure() && github.event_name == 'push'
+    environment: production
+    steps:
+      - uses: actions/checkout@v6
+      
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          script: |
+            cd /opt/guardrail
+            git pull origin main
+            
+            # Update image tags in compose file
+            sed -i "s|guardrail-backend:latest|${{ needs.build-push-images.outputs.backend_image }}|g" docker-compose.yml
+            sed -i "s|guardrail-frontend:latest|${{ needs.build-push-images.outputs.frontend_image }}|g" docker-compose.yml
+            
+            # Deploy
+            docker compose -f docker-compose.yml -f infrastructure/docker-compose.production.yml pull
+            docker compose -f docker-compose.yml -f infrastructure/docker-compose.production.yml up -d --no-deps
+            
+            # Health checks
+            sleep 10
+            curl -f http://localhost:3000/health || exit 1
+            curl -f http://localhost:3010 || exit 1
+
+  # ==========================================================================
+  # DATABASE MIGRATIONS
+  # ==========================================================================
+  migrate-production:
+    name: Run Database Migrations
+    runs-on: ubuntu-latest
+    needs: deploy-k8s-production
+    environment: production
+    steps:
+      - uses: actions/checkout@v6
+      
+      - name: Install psql
+        run: sudo apt-get install -y postgresql-client
+      
+      - name: Run migrations
+        run: |
+          psql "${{ secrets.PROD_DATABASE_URL }}" \
+            -f scripts/init.sql \
+            -f scripts/migrations/$(date +%Y%m%d)_migration.sql
+      
+      - name: Verify migration
+        run: |
+          psql "${{ secrets.PROD_DATABASE_URL }}" \
+            -c "SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1;"
+
+  # ==========================================================================
+  # POST-DEPLOY SMOKE TESTS
+  # ==========================================================================
+  smoke-tests:
+    name: Smoke Tests (Post-Deploy)
+    runs-on: ubuntu-latest
+    needs: [deploy-k8s-production, migrate-production]
+    if: always()
+    steps:
+      - uses: actions/checkout@v6
+      
+      - name: Wait for services stability
+        run: sleep 30
+      
+      - name: Health check - API Gateway
+        run: |
+          curl --fail --retry 5 --retry-delay 5 \
+            --connect-timeout 10 \
+            "${{ secrets.PROD_API_URL }}/health"
+      
+      - name: Health check - Frontend
+        run: |
+          curl --fail --retry 5 --retry-delay 5 \
+            --connect-timeout 10 \
+            "${{ secrets.PROD_FRONTEND_URL }}"
+      
+      - name: API endpoint verification
+        run: |
+          curl --fail "${{ secrets.PROD_API_URL }}/api/v1/policies" \
+            -H "Authorization: Bearer ${{ secrets.PROD_API_TEST_TOKEN }}"
+      
+      - name: Database connectivity test
+        run: |
+          psql "${{ secrets.PROD_DATABASE_URL }}" -c "SELECT 1;"
+
+  # ==========================================================================
+  # SLACK NOTIFICATION
+  # ==========================================================================
+  notify:
+    name: Notify Deployment Status
+    runs-on: ubuntu-latest
+    needs: [build-push-images, deploy-k8s-production, smoke-tests]
+    if: always()
+    steps:
+      - name: Determine status
+        id: status
+        run: |
+          if [ "${{ needs.build-push-images.result }}" == "success" ] && \
+             [ "${{ needs.deploy-k8s-production.result }}" == "success" ] && \
+             [ "${{ needs.smoke-tests.result }}" == "success" ]; then
+            echo "status=✅ DEPLOYMENT SUCCESSFUL" >> $GITHUB_OUTPUT
+            echo "color=#36a64f" >> $GITHUB_OUTPUT
+          else
+            echo "status=❌ DEPLOYMENT FAILED" >> $GITHUB_OUTPUT
+            echo "color=#ff0000" >> $GITHUB_OUTPUT
+          fi
+      
+      - name: Send Slack notification
+        uses: slackapi/slack-github-action@v1.24.0
+        with:
+          webhook-url: ${{ secrets.SLACK_WEBHOOK }}
+          payload: |
+            {
+              "blocks": [
+                {
+                  "type": "header",
+                  "text": {
+                    "type": "plain_text",
+                    "text": "${{ steps.status.outputs.status }}"
+                  }
+                },
+                {
+                  "type": "section",
+                  "fields": [
+                    {
+                      "type": "mrkdwn",
+                      "text": "*Commit:*\n${{ github.sha }}"
+                    },
+                    {
+                      "type": "mrkdwn",
+                      "text": "*Branch:*\n${{ github.ref_name }}"
+                    },
+                    {
+                      "type": "mrkdwn",
+                      "text": "*Author:*\n${{ github.actor }}"
+                    },
+                    {
+                      "type": "mrkdwn",
+                      "text": "*Environment:*\nProduction"
+                    }
+                  ]
+                },
+                {
+                  "type": "actions",
+                  "elements": [
+                    {
+                      "type": "button",
+                      "text": {
+                        "type": "plain_text",
+                        "text": "View Workflow"
+                      },
+                      "url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+                    }
+                  ]
+                }
+              ]
+            }
