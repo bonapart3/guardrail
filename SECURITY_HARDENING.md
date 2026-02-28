@@ -18,6 +18,7 @@ Canonical hardening status and action tracking now live in:
 ## Current Source of Truth
 
 Use the canonical checklist for:
+
 - Service-to-service auth and request-signing status.
 - Container hardening status (non-root/read-only/capability/resource controls).
 - Remaining gaps (secret manager integration, rotation, IDS/SIEM/monitoring).

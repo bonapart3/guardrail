@@ -1,8 +1,7 @@
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::PolicyEngine;
-    use guardrail_shared::{Action, ActionContext, Decision};
+    use guardrail_shared::Decision;
     use proptest::prelude::*;
     use serde_json::json;
 
@@ -72,7 +71,7 @@ mod tests {
         let rego_source = r#"
         package guardrail
         default allow = false
-        allow {
+        allow if {
             input.user.role == "admin"
         }
         "#;

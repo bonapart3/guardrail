@@ -9,7 +9,6 @@ mod tests {
     use guardrail_shared::{
         Action, ActionContext, ActionType, CheckActionRequest, Decision, PolicyDecision,
     };
-    use redis::AsyncCommands;
     use serde_json::json;
     use sqlx::postgres::PgPoolOptions;
     use std::sync::Arc;
@@ -20,6 +19,7 @@ mod tests {
     use uuid::Uuid;
 
     #[tokio::test]
+    #[ignore = "Requires local Docker daemon for Testcontainers"]
     async fn test_full_check_action_integration() {
         // Start Postgres
         let pg_container = Postgres::default()

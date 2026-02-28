@@ -7,22 +7,26 @@ Canonical status tracker: `docs/PRODUCTION_HARDENING_CHECKLIST.md`.
 ## Implemented Controls Snapshot (2026-02-21)
 
 ### Network and Access Controls
+
 - Internal services are bound to localhost where applicable in local Compose.
 - API gateway enforces JWT/API key authentication and gateway-level rate limiting.
 - CORS permissive defaults were removed from internal services.
 
 ### Service-to-Service Security
+
 - Shared service-to-service auth middleware is implemented across internal services.
 - Internal requests are signed with HMAC (`X-Service-Signature` + timestamp) and verified server-side.
 - Spoofable service auth headers are stripped before internal proxying.
 
 ### Runtime Hardening
+
 - Backend services run as non-root (`10001:10001`) in Docker images and Compose.
 - Backend services use `read_only` root filesystems with `tmpfs` for `/tmp`.
 - Backend services drop Linux capabilities (`cap_drop: [ALL]`) and set `no-new-privileges`.
 - Backend services define CPU and memory limits/reservations in Compose.
 
 ### Auditability
+
 - Authentication attempt outcomes are logged at the API gateway.
 - Policy decision and anchoring events are logged/persisted in backend flows.
 

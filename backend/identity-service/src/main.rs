@@ -249,7 +249,7 @@ async fn create_identity_impl(db: &PgPool, req: CreateIdentityRequest) -> Result
         INSERT INTO identities (id, identity_type, external_id, display_name, metadata, organization_id, is_active, created_at, updated_at)
         VALUES ($1, $2::identity_type, $3, $4, $5, $6, true, $7, $7)
         RETURNING id,
-                  identity_type as "identity_type: IdentityType",
+                  identity_type,
                   external_id,
                   display_name,
                   metadata,
@@ -756,16 +756,16 @@ fn create_router(state: Arc<AppState>) -> Router {
         // Identity CRUD
         .route("/api/v1/identities", post(create_identity))
         .route("/api/v1/identities", get(list_identities)) // auth
-        .route("/api/v1/identities/:id", get(get_identity)) // auth
-        .route("/api/v1/identities/:id", patch(update_identity))
-        .route("/api/v1/identities/:id", delete(delete_identity))
+        .route("/api/v1/identities/{id}", get(get_identity)) // auth
+        .route("/api/v1/identities/{id}", patch(update_identity))
+        .route("/api/v1/identities/{id}", delete(delete_identity))
         // Key management
-        .route("/api/v1/identities/:id/keys", post(attach_key))
-        .route("/api/v1/identities/:id/keys/:key_id", delete(detach_key))
+        .route("/api/v1/identities/{id}/keys", post(attach_key))
+        .route("/api/v1/identities/{id}/keys/{key_id}", delete(detach_key))
         // Credential management
-        .route("/api/v1/identities/:id/credentials", post(add_credential))
+        .route("/api/v1/identities/{id}/credentials", post(add_credential))
         .route(
-            "/api/v1/identities/:id/credentials/policy-attributes",
+            "/api/v1/identities/{id}/credentials/policy-attributes",
             post(get_policy_attributes),
         )
         .with_state(state)

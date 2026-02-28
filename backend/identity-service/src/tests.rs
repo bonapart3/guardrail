@@ -101,9 +101,14 @@ async fn test_create_and_get_identity() {
         .await
         .unwrap();
 
-    assert_eq!(response.status(), StatusCode::CREATED);
-    
+    let status = response.status();
     let body_bytes = axum::body::to_bytes(response.into_body(), 10 * 1024 * 1024).await.unwrap();
+    if status != StatusCode::CREATED {
+        let body_text = String::from_utf8_lossy(&body_bytes);
+        println!("Error creating identity: Status {}, Body: {}", status, body_text);
+    }
+    assert_eq!(status, StatusCode::CREATED);
+    
     let api_resp: guardrail_shared::ApiResponse<Identity> = serde_json::from_slice(&body_bytes).unwrap();
     let identity = api_resp.data.unwrap();
     

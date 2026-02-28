@@ -3,7 +3,6 @@ use ethers::prelude::*;
 use solana_client::rpc_client::RpcClient;
 use solana_sdk::pubkey::Pubkey;
 use std::sync::Arc;
-use std::time::Duration;
 use uuid::Uuid;
 
 // Generate contract bindings
@@ -87,11 +86,8 @@ async fn test_dual_chain_simultaneous_commit_and_verify() {
     }
 
     // 2. Compute root off-chain
-    let merkle_root = guardrail_shared::crypto::compute_merkle_root(&events).unwrap();
-    let batch_id = Uuid::new_v4();
+    let _merkle_root = guardrail_shared::crypto::compute_merkle_root(&events).unwrap();
 
-    println!("Computed Merkle Root: {}", merkle_root);
-    
     // 3. To run this test, you'd insert logic to hit the local `chain-anchor` service endpoint
     // to trigger the dual anchoring to Anvil/Solana localnets.
     
@@ -101,8 +97,6 @@ async fn test_dual_chain_simultaneous_commit_and_verify() {
     
     // 5. Invoke the Verifier Client to compare both chains
     // Example placeholders
-    let eth_addr: Address = "0x5FbDB2315678afecb367f032d93F642f64180aa3".parse().unwrap();
-    let sol_pid: Pubkey = concat!("GRDr1aiLQJZyPjKLaJp8Qcv", "C6Gug5JMPBgPGwHsXpump").parse().unwrap();
     
     // verify_dual_chain_consensus("http://localhost:8545", eth_addr, "http://localhost:8899", sol_pid, batch_id, &merkle_root, 100).await.unwrap();
 }
@@ -186,7 +180,7 @@ async fn test_l2_reorg_and_finality_race() {
     let mut block_mined: i32 = 1005;
 
     // Simulate tracking the anchor transaction over time
-    for step in 1..=5 {
+    for step in 1..=8 {
         current_block += 20;
 
         if step == 2 {
