@@ -1,0 +1,114 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: guardrail-postgres
+    environment:
+      POSTGRES_USER: guardrail
+      POSTGRES_PASSWORD: guardrail_dev
+      POSTGRES_DB: guardrail
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U guardrail"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - guardrail
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: guardrail-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - guardrail
+
+  # OPA (Open Policy Agent)
+  opa:
+    image: openpolicyagent/opa:latest
+    container_name: guardrail-opa
+    command: run --server --addr=0.0.0.0:8181
+    ports:
+      - "8181:8181"
+    networks:
+      - guardrail
+
+  # Backend Services
+  backend:
+    build:
+      context: .
+      dockerfile: ./backend/Dockerfile
+    container_name: guardrail-backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      opa:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgres://guardrail:guardrail_dev@postgres:5432/guardrail
+      REDIS_URL: redis://redis:6379
+      OPA_URL: http://opa:8181
+      API_GATEWAY_PORT: 3000
+      API_GATEWAY_BIND_HOST: 0.0.0.0
+      IDENTITY_SERVICE_URL: http://backend:3001
+      POLICY_ENGINE_URL: http://backend:3002
+      MOVEMENT_LEDGER_URL: http://backend:3003
+      CHAIN_ANCHOR_URL: http://backend:3004
+      SERVICE_BIND_HOST: 0.0.0.0
+      RUST_LOG: debug
+      LOG_FORMAT: pretty
+      APP_ENV: development
+      JWT_SECRET: dev_secret_key_change_in_production_32_chars_min
+      SERVICE_AUTH_SECRET: dev_service_secret_change_in_production
+      CORS_ALLOWED_ORIGINS: http://localhost:3010,http://frontend:3010
+    ports:
+      - "3000:3000"
+      - "3001:3001"
+      - "3002:3002"
+      - "3003:3003"
+      - "3004:3004"
+    networks:
+      - guardrail
+    env_file:
+      - .env
+
+  # Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: ./Dockerfile
+    container_name: guardrail-frontend
+    depends_on:
+      - backend
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:3000
+      NEXTAUTH_URL: http://localhost:3010
+      NEXTAUTH_SECRET: dev_secret_change_in_production
+    ports:
+      - "3010:3000"
+    networks:
+      - guardrail
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  guardrail:
+    driver: bridge
