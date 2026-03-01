@@ -127,7 +127,7 @@ jobs:
         run: cargo build --release --workspace
       
       - name: Upload Artifacts
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: backend-binaries
           path: |
@@ -236,7 +236,7 @@ jobs:
           NEXT_PUBLIC_API_URL: https://api.guardrail.dev
       
       - name: Upload Artifacts
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: frontend-build
           path: frontend/.next

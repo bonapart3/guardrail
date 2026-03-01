@@ -77,7 +77,7 @@ jobs:
       
       - name: Upload fuzzing artifacts
         if: failure()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: fuzz-artifacts
           path: backend/fuzz/fuzz/artifacts/
@@ -221,14 +221,14 @@ jobs:
         run: cargo cyclonedx --format json --all-features --target all --override-filename sbom.cdx
 
       - name: Upload SBOM artifacts
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: sbom-cyclonedx
           path: |
             backend/**/sbom.cdx.json
 
       - name: Upload cargo-geiger artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: cargo-geiger
           path: cargo-geiger.txt
