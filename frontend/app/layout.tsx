@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { DM_Sans, JetBrains_Mono } from 'next/font/google';
+import { Analytics } from '@vercel/analytics/next';
 import './globals.css';
 
 const sans = DM_Sans({
@@ -59,7 +60,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className="dark">
-      <body className={`${sans.variable} ${mono.variable} ${sans.className}`}>{children}</body>
+      <body className={`${sans.variable} ${mono.variable} ${sans.className}`}>
+        {children}
+        <Analytics />
+      </body>
     </html>
   );
 }
