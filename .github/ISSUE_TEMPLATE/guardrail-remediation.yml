@@ -1,0 +1,168 @@
+name: GuardRail remediation
+description: Track and verify one GuardRail cleanup checklist item.
+title: "[Phase <number>] <short remediation title>"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## GuardRail remediation
+        Complete this form for one checklist item. Link evidence to the repository,
+        branch, workflow run, test output, or approval that proves the fix.
+
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      description: How urgently should this item be fixed?
+      options:
+        - Critical
+        - High
+        - Medium
+        - Low
+    validations:
+      required: true
+
+  - type: dropdown
+    id: phase
+    attributes:
+      label: Phase
+      options:
+        - "1 - Lock it down"
+        - "2 - Make it run"
+        - "3 - Make it honest"
+        - "4 - Clean up"
+        - "5 - Package as an agent skill"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: checklist-item
+    attributes:
+      label: Checklist item
+      options:
+        - "1.1 Only admins can create, turn on, or turn off rules"
+        - "1.2 Enforce API-key scopes and keep organizations separate"
+        - "1.3 Don't trust a trust score the agent sends about itself"
+        - "1.4 Remove built-in development passwords and stop defaulting to development mode"
+        - "1.5 Keep the demo admin account out of production setups"
+        - "1.6 Take internal drafts out of the public website folder"
+        - "2.1 Fix the route syntax that crashes three services"
+        - "2.2 Fix the bincode version that won't compile"
+        - "2.3 Use one database setup, not two that disagree"
+        - "2.4 Make the rules actually block things, and deny by default"
+        - "2.5 Fix the dashboard build and update its vulnerable packages"
+        - "2.6 Make the SDKs installable and their examples work"
+        - "3.1 Stop the test script from hiding failures"
+        - "3.2 Fix the 34 rule-file tests, none of which can run today"
+        - "3.3 Add the missing tests a security product needs"
+        - "3.4 Get GitHub's automatic checks working and make them block merges"
+        - "3.5 Make the docs match reality"
+        - "4.1 Delete committed command output and leftovers"
+        - "4.2 Fix .gitignore rules that hide real source code"
+        - "4.3 Remove old build output that makes the repository heavy"
+        - "4.4 Tidy the GitHub workflows"
+        - "4.5 Add CODEOWNERS and require review for sensitive files"
+        - "5.1 Cut down to one clear use case"
+        - "5.2 Write the skill and test it end to end"
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: Why this matters
+      description: State the risk or broken behavior in plain English.
+      placeholder: This can allow or conceal...
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: Identify affected services, files, data, organizations, and users.
+      placeholder: "In scope: ...\nOut of scope: ..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: implementation
+    attributes:
+      label: Implementation
+      description: Explain or paste the Copilot prompt and link relevant code changes.
+      placeholder: |
+        Prompt:
+
+        Changes:
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: List measurable conditions that must pass before this item is done.
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verification
+      description: Provide exact commands, test cases, and expected results.
+      placeholder: |
+        ```text
+        command
+        ```
+        Expected result:
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Link the failing baseline and passing result, or explain why evidence is unavailable.
+      placeholder: |
+        - Failing baseline:
+        - Passing result:
+        - Workflow run:
+        - Related PR:
+    validations:
+      required: true
+
+  - type: textarea
+    id: rollback
+    attributes:
+      label: Rollback
+      description: Explain how to revert or disable the change safely if it fails.
+      placeholder: Revert commit/PR ... and restore ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies
+      description: Link prerequisite issues or checklist items. Enter "None" if none apply.
+      placeholder: "None"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: done
+    attributes:
+      label: Completion
+      description: Mark this only after the acceptance criteria and evidence are complete.
+      options:
+        - label: Acceptance criteria pass
+          required: false
+        - label: Required verification is documented
+          required: false
+        - label: Rollback is documented
+          required: false
+        - label: Evidence is linked
+          required: false
